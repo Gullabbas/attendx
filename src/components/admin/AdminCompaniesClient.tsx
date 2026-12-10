@@ -102,6 +102,9 @@ export function AdminCompaniesClient({
       rulesDraft.checkin_latest_minutes_after ?? activeRules?.checkin_latest_minutes_after ?? 360,
     weekly_off_days: rulesDraft.weekly_off_days ?? activeRules?.weekly_off_days ?? [0],
     session_timeout_minutes: rulesDraft.session_timeout_minutes ?? activeRules?.session_timeout_minutes ?? 60,
+    show_salary_to_manager:
+      rulesDraft.show_salary_to_manager ?? activeRules?.show_salary_to_manager ?? true,
+    salary_currency: rulesDraft.salary_currency ?? activeRules?.salary_currency ?? "PKR",
   };
 
   const openCompanyModal = (comp?: CompanyBundle) => {
@@ -576,6 +579,22 @@ export function AdminCompaniesClient({
                       }
                     />
                   </div>
+                  <div>
+                    <label className="mb-1 block font-semibold">Payroll Currency</label>
+                    <Select
+                      value={currentRules.salary_currency}
+                      onChange={(e) =>
+                        setRulesDraft((p) => ({ ...p, salary_currency: e.target.value }))
+                      }
+                    >
+                      <option value="PKR">PKR (Rs)</option>
+                      <option value="USD">USD ($)</option>
+                      <option value="AED">AED</option>
+                      <option value="SAR">SAR</option>
+                      <option value="GBP">GBP (£)</option>
+                      <option value="EUR">EUR (€)</option>
+                    </Select>
+                  </div>
                 </div>
 
                 <div>
@@ -631,6 +650,16 @@ export function AdminCompaniesClient({
                       }
                     />
                     Enforce one bound device per employee (anti-buddy-punching)
+                  </label>
+                  <label className="flex items-center gap-2.5 font-medium text-indigo-600 dark:text-cyan-300">
+                    <input
+                      type="checkbox"
+                      checked={currentRules.show_salary_to_manager}
+                      onChange={(e) =>
+                        setRulesDraft((p) => ({ ...p, show_salary_to_manager: e.target.checked }))
+                      }
+                    />
+                    Show employee salary & calculated pay to Managers (uncheck to hide from Managers)
                   </label>
                 </div>
 

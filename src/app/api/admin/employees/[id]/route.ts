@@ -70,9 +70,25 @@ export async function PATCH(
   if (input.office_id !== undefined) detailUpdates.office_id = input.office_id;
   if (input.phone !== undefined) detailUpdates.phone = input.phone;
   if (input.joining_date !== undefined) detailUpdates.joining_date = input.joining_date;
+  if (input.monthly_salary !== undefined) {
+    let allowSalaryWrite =
+      auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "company_admin";
+    if (!allowSalaryWrite && auth.ctx.profile.role === "manager") {
+      const { data: compRule } = await admin
+        .from("company_rules")
+        .select("show_salary_to_manager")
+        .eq("company_id", (profileUpdates.company_id as string) || target.company_id)
+        .single();
+      allowSalaryWrite = compRule?.show_salary_to_manager ?? true;
+    }
+    if (allowSalaryWrite) {
+      detailUpdates.monthly_salary = input.monthly_salary;
+    }
+  }
   if (
     input.company_id !== undefined &&
-    (auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "manager")
+    (auth.ctx.profile.role === "super_admin" ||
+      (auth.ctx.profile.role === "manager" && !auth.ctx.profile.company_id))
   ) {
     detailUpdates.company_id = input.company_id;
   }

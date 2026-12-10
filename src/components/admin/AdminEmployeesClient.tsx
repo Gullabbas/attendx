@@ -3,6 +3,8 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Banknote,
+  Eye,
   KeyRound,
   Plus,
   Search,
@@ -12,7 +14,6 @@ import {
   UserCheck,
   UserMinus,
   UserPlus,
-  Eye,
 } from "lucide-react";
 import {
   Badge,
@@ -28,35 +29,54 @@ import {
 } from "@/components/ui/primitives";
 import { EmployeeMonthlyChart } from "@/components/charts/AdminCharts";
 import { useToast } from "@/components/providers/ToastProvider";
+import { canViewEmployeeSalary } from "@/lib/auth/roles";
+import { calculateMonthlySalary, formatCurrency } from "@/lib/attendance/salary";
 import { formatDateInZone, formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
 import type {
   AttendanceRecord,
   Company,
+  CompanyRules,
   EmployeeDetails,
+  Holiday,
   Office,
   Profile,
   Shift,
+  UserRole,
 } from "@/types/database";
 
 export interface AdminEmployeeRow extends Profile {
   employee_details: EmployeeDetails | EmployeeDetails[] | null;
-  company: Pick<Company, "id" | "name" | "timezone"> | Pick<Company, "id" | "name" | "timezone">[] | null;
+  company:
+    | Pick<Company, "id" | "name" | "timezone">
+    | Pick<Company, "id" | "name" | "timezone">[]
+    | null;
 }
+
+type RuleLite = Pick<
+  CompanyRules,
+  "company_id" | "min_full_day_hours" | "weekly_off_days" | "show_salary_to_manager" | "salary_currency"
+>;
 
 export function AdminEmployeesClient({
   employees,
   companies,
   offices,
   shifts,
+  companyRules,
+  holidays,
   recentAttendance,
   canManage,
+  userRole,
 }: {
   employees: AdminEmployeeRow[];
   companies: Company[];
   offices: Office[];
   shifts: Shift[];
+  companyRules: RuleLite[];
+  holidays: Pick<Holiday, "company_id" | "holiday_date">[];
   recentAttendance: AttendanceRecord[];
   canManage: boolean;
+  userRole: UserRole;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -64,6 +84,7 @@ export function AdminEmployeesClient({
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [payrollMonth, setPayrollMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
   // Create/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -79,6 +100,7 @@ export function AdminEmployeesClient({
   const [officeId, setOfficeId] = useState("");
   const [phone, setPhone] = useState("");
   const [joiningDate, setJoiningDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [monthlySalary, setMonthlySalary] = useState("0");
   const [saving, setSaving] = useState(false);
 
   // Bulk CSV modal
@@ -96,17 +118,67 @@ export function AdminEmployeesClient({
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<AdminEmployeeRow | null>(null);
 
-  // Profile history drawer/modal
+  // Profile history & salary drawer/modal
   const [historyTarget, setHistoryTarget] = useState<AdminEmployeeRow | null>(null);
+
+  const ruleMap = useMemo(
+    () => new Map(companyRules.map((r) => [r.company_id, r])),
+    [companyRules]
+  );
 
   const getDetails = (row: AdminEmployeeRow): EmployeeDetails | null => {
     if (!row.employee_details) return null;
-    return Array.isArray(row.employee_details) ? row.employee_details[0] || null : row.employee_details;
+    return Array.isArray(row.employee_details)
+      ? row.employee_details[0] || null
+      : row.employee_details;
   };
 
   const getCompany = (row: AdminEmployeeRow) => {
     if (!row.company) return null;
     return Array.isArray(row.company) ? row.company[0] || null : row.company;
+  };
+
+  const canRowShowSalary = (compId: string | null | undefined) => {
+    const rule = compId ? ruleMap.get(compId) : undefined;
+    return canViewEmployeeSalary(userRole, rule?.show_salary_to_manager ?? true);
+  };
+
+  const showAnySalaryColumn = useMemo(
+    () => employees.some((e) => canRowShowSalary(e.company_id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [employees, userRole, companyRules]
+  );
+
+  const computeRowSalary = (row: AdminEmployeeRow) => {
+    const det = getDetails(row);
+    const rule = row.company_id ? ruleMap.get(row.company_id) : undefined;
+    const [yrStr, moStr] = payrollMonth.split("-");
+    const year = Number(yrStr) || new Date().getUTCFullYear();
+    const monthOneIndexed = Number(moStr) || new Date().getUTCMonth() + 1;
+
+    const workedMinutes = recentAttendance
+      .filter((r) => r.user_id === row.id && r.work_date.startsWith(payrollMonth))
+      .reduce((sum, r) => sum + (r.worked_minutes || 0), 0);
+
+    const compHolidays = holidays
+      .filter((h) => h.company_id === row.company_id && h.holiday_date.startsWith(payrollMonth))
+      .map((h) => h.holiday_date);
+
+    const calc = calculateMonthlySalary({
+      monthlySalary: Number(det?.monthly_salary || 0),
+      workedMinutes,
+      year,
+      monthOneIndexed,
+      minFullDayHours: Number(rule?.min_full_day_hours || 8),
+      weeklyOffDays: rule?.weekly_off_days || [0],
+      holidayDatesInMonth: compHolidays,
+    });
+
+    return {
+      ...calc,
+      workedMinutes,
+      currency: rule?.salary_currency || "PKR",
+    };
   };
 
   const departments = useMemo(() => {
@@ -125,7 +197,8 @@ export function AdminEmployeesClient({
       if (statusFilter !== "all" && e.status !== statusFilter) return false;
       if (deptFilter !== "all" && det?.department !== deptFilter) return false;
       if (q) {
-        const hay = `${e.full_name} ${e.email} ${e.employee_code || ""} ${det?.department || ""}`.toLowerCase();
+        const hay =
+          `${e.full_name} ${e.email} ${e.employee_code || ""} ${det?.department || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -155,6 +228,7 @@ export function AdminEmployeesClient({
     setOfficeId("");
     setPhone("");
     setJoiningDate(new Date().toISOString().slice(0, 10));
+    setMonthlySalary("0");
     setModalOpen(true);
   };
 
@@ -171,6 +245,7 @@ export function AdminEmployeesClient({
     setOfficeId(det?.office_id || "");
     setPhone(det?.phone || "");
     setJoiningDate(det?.joining_date || new Date().toISOString().slice(0, 10));
+    setMonthlySalary(String(det?.monthly_salary ?? 0));
     setModalOpen(true);
   };
 
@@ -178,6 +253,9 @@ export function AdminEmployeesClient({
     e.preventDefault();
     setSaving(true);
     try {
+      const canSetSalary = canRowShowSalary(companyId);
+      const salaryVal = canSetSalary ? Math.max(0, Number(monthlySalary) || 0) : undefined;
+
       if (editing) {
         const res = await fetch(`/api/admin/employees/${editing.id}`, {
           method: "PATCH",
@@ -192,6 +270,7 @@ export function AdminEmployeesClient({
             office_id: officeId || null,
             phone: phone || null,
             joining_date: joiningDate,
+            ...(salaryVal !== undefined ? { monthly_salary: salaryVal } : {}),
           }),
         });
         const data = await res.json();
@@ -216,6 +295,7 @@ export function AdminEmployeesClient({
             office_id: officeId || null,
             phone: phone || null,
             joining_date: joiningDate,
+            monthly_salary: salaryVal ?? 0,
           }),
         });
         const data = await res.json();
@@ -262,7 +342,11 @@ export function AdminEmployeesClient({
       toast({ title: "Reset failed", description: data.error, type: "error" });
       return;
     }
-    toast({ title: "Password reset", description: "User will be forced to change it at login.", type: "success" });
+    toast({
+      title: "Password reset",
+      description: "User will be forced to change it at login.",
+      type: "success",
+    });
     setResetTarget(null);
   };
 
@@ -273,7 +357,11 @@ export function AdminEmployeesClient({
       body: JSON.stringify({ reset_device_binding: true }),
     });
     if (res.ok) {
-      toast({ title: "Device binding cleared", description: `${row.full_name} can bind a new phone.`, type: "info" });
+      toast({
+        title: "Device binding cleared",
+        description: `${row.full_name} can bind a new phone.`,
+        type: "info",
+      });
     }
   };
 
@@ -296,7 +384,11 @@ export function AdminEmployeesClient({
         .map((l) => l.trim())
         .filter(Boolean);
       if (lines.length < 2) {
-        toast({ title: "Invalid CSV", description: "Include a header row and at least 1 employee row.", type: "error" });
+        toast({
+          title: "Invalid CSV",
+          description: "Include a header row and at least 1 employee row.",
+          type: "error",
+        });
         return;
       }
       const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
@@ -373,16 +465,22 @@ export function AdminEmployeesClient({
     };
   }, [historyRecords]);
 
+  const historySalary = useMemo(() => {
+    if (!historyTarget || !canRowShowSalary(historyTarget.company_id)) return null;
+    return computeRowSalary(historyTarget);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyTarget, payrollMonth, recentAttendance, companyRules, holidays]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">
-            {canManage ? "Employees Directory" : "Company Employees & Monthly Graphs"}
+            {canManage ? "Employees Directory & Payroll" : "Company Employees & Monthly Graphs"}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {canManage
-              ? "Provision accounts, assign shifts & offices, bulk import CSV, and manage access"
+              ? "Provision accounts, assign shifts & offices, and calculate working-hours salaries"
               : "View assigned company employee details and 30-day attendance performance"}
           </p>
         </div>
@@ -401,8 +499,8 @@ export function AdminEmployeesClient({
       </div>
 
       {/* Filters */}
-      <GlassCard className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative sm:col-span-2">
+      <GlassCard className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="relative lg:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
           <Input
             placeholder="Search name, email, code..."
@@ -425,6 +523,14 @@ export function AdminEmployeesClient({
           <option value="inactive">Inactive</option>
           <option value="suspended">Suspended</option>
         </Select>
+        {showAnySalaryColumn && (
+          <Input
+            type="month"
+            aria-label="Payroll month"
+            value={payrollMonth}
+            onChange={(e) => setPayrollMonth(e.target.value)}
+          />
+        )}
       </GlassCard>
 
       {/* Table */}
@@ -443,6 +549,9 @@ export function AdminEmployeesClient({
                   <th className="py-2.5 pr-4">Employee</th>
                   <th className="py-2.5 pr-4">Company</th>
                   <th className="py-2.5 pr-4">Department</th>
+                  {showAnySalaryColumn && (
+                    <th className="py-2.5 pr-4">Salary ({payrollMonth})</th>
+                  )}
                   <th className="py-2.5 pr-4">Status</th>
                   <th className="py-2.5 text-right">Actions</th>
                 </tr>
@@ -451,6 +560,9 @@ export function AdminEmployeesClient({
                 {filtered.map((row) => {
                   const det = getDetails(row);
                   const comp = getCompany(row);
+                  const rowSalaryAllowed = canRowShowSalary(row.company_id);
+                  const sal = rowSalaryAllowed ? computeRowSalary(row) : null;
+
                   return (
                     <tr key={row.id}>
                       <td className="py-3 pr-4">
@@ -464,6 +576,23 @@ export function AdminEmployeesClient({
                         <p className="font-medium">{det?.department || "General"}</p>
                         <p className="text-[11px] text-slate-500">{det?.designation || "Staff"}</p>
                       </td>
+                      {showAnySalaryColumn && (
+                        <td className="py-3 pr-4">
+                          {sal ? (
+                            <div>
+                              <p className="font-bold text-emerald-600 dark:text-emerald-400">
+                                {formatCurrency(sal.calculatedSalary, sal.currency)}
+                              </p>
+                              <p className="text-[10px] text-slate-500">
+                                Base {formatCurrency(sal.monthlySalary, sal.currency)} ·{" "}
+                                {sal.workedHours}h / {sal.expectedMonthlyHours}h
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">Hidden</span>
+                          )}
+                        </td>
+                      )}
                       <td className="py-3 pr-4">
                         <Badge tone={row.status === "active" ? "success" : "danger"}>
                           {row.status}
@@ -623,9 +752,25 @@ export function AdminEmployeesClient({
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Phone</label>
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92-300-..." />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Phone</label>
+              <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92-300-..." />
+            </div>
+            {canRowShowSalary(companyId) && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold">
+                  Monthly Base Salary ({ruleMap.get(companyId)?.salary_currency || "PKR"})
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="100"
+                  value={monthlySalary}
+                  onChange={(e) => setMonthlySalary(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <Button type="submit" disabled={saving} className="w-full">
@@ -681,7 +826,7 @@ export function AdminEmployeesClient({
         </form>
       </Modal>
 
-      {/* Employee Details & 30-Day Monthly Attendance Graph Modal */}
+      {/* Employee Details, Working-Hours Salary & 30-Day Monthly Attendance Graph Modal */}
       <Modal
         open={Boolean(historyTarget)}
         onClose={() => setHistoryTarget(null)}
@@ -703,7 +848,8 @@ export function AdminEmployeesClient({
               <div>
                 <p className="text-[10px] uppercase text-slate-500">Department</p>
                 <p className="font-semibold">
-                  {getDetails(historyTarget)?.department || "General"} ({getDetails(historyTarget)?.designation || "Staff"})
+                  {getDetails(historyTarget)?.department || "General"} (
+                  {getDetails(historyTarget)?.designation || "Staff"})
                 </p>
               </div>
               <div>
@@ -711,6 +857,35 @@ export function AdminEmployeesClient({
                 <p className="font-semibold">{getDetails(historyTarget)?.joining_date || "—"}</p>
               </div>
             </div>
+
+            {/* Working-Hours Salary Breakdown (Admin + permitted Manager only) */}
+            {historySalary && (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                    <Banknote className="h-4 w-4" />
+                    Calculated Salary ({payrollMonth})
+                  </span>
+                  <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(historySalary.calculatedSalary, historySalary.currency)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  <div>
+                    Base: <b>{formatCurrency(historySalary.monthlySalary, historySalary.currency)}</b>
+                  </div>
+                  <div>
+                    Rate: <b>{formatCurrency(historySalary.hourlyRate, historySalary.currency)}/hr</b>
+                  </div>
+                  <div>
+                    Hours:{" "}
+                    <b>
+                      {historySalary.workedHours}h / {historySalary.expectedMonthlyHours}h
+                    </b>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-4 gap-2 text-center text-xs">
               <div className="rounded-xl bg-emerald-500/10 p-2">
@@ -739,7 +914,9 @@ export function AdminEmployeesClient({
             </div>
 
             {historyRecords.length === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-500">No recent attendance records found.</p>
+              <p className="py-4 text-center text-xs text-slate-500">
+                No recent attendance records found.
+              </p>
             ) : (
               <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
                 {historyRecords.slice(0, 15).map((r) => (
@@ -750,8 +927,8 @@ export function AdminEmployeesClient({
                     <div>
                       <p className="font-semibold">{formatDateInZone(r.work_date)}</p>
                       <p className="text-[11px] text-slate-500">
-                        In: {formatTimeInZone(r.check_in_at)} · Out: {formatTimeInZone(r.check_out_at)} ·{" "}
-                        {formatMinutesAsHours(r.worked_minutes)}
+                        In: {formatTimeInZone(r.check_in_at)} · Out:{" "}
+                        {formatTimeInZone(r.check_out_at)} · {formatMinutesAsHours(r.worked_minutes)}
                       </p>
                     </div>
                     <StatusBadge status={r.status} />

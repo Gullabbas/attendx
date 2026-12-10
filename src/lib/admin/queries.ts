@@ -6,7 +6,7 @@ export function resolveEffectiveCompanyId(
   ctx: AuthContext,
   requestedCompanyId?: string
 ): string | null {
-  if (!canViewAllCompanies(ctx.profile.role)) {
+  if (!canViewAllCompanies(ctx.profile.role, ctx.profile.company_id)) {
     return ctx.profile.company_id;
   }
   if (requestedCompanyId && requestedCompanyId !== "all") {
@@ -21,7 +21,7 @@ export async function getScopedCompanies(ctx: AuthContext) {
     .from("companies")
     .select("id, name, slug, logo_url, address, timezone, is_active, created_at, updated_at")
     .order("name", { ascending: true });
-  if (!canViewAllCompanies(ctx.profile.role) && ctx.profile.company_id) {
+  if (!canViewAllCompanies(ctx.profile.role, ctx.profile.company_id) && ctx.profile.company_id) {
     query = query.eq("id", ctx.profile.company_id);
   }
   const { data } = await query;

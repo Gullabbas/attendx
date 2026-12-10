@@ -10,51 +10,55 @@ export const ROLE_META: Record<
   }
 > = {
   super_admin: {
-    label: "Admin (Full Access)",
-    shortLabel: "Admin",
-    description: "Complete access across all companies, settings, team roles, attendance, leaves, and reports.",
+    label: "Super Admin (Product Owner)",
+    shortLabel: "Super Admin",
+    description:
+      "Full ownership of the entire SaaS product, global UI/theme studio, all companies, salaries, and adding/removing Admins & Super Admins.",
     permissions: [
-      "All companies & branches",
-      "Manage companies, rules, shifts & holidays",
-      "Add, edit & remove employees",
-      "Add & manage Admins, Managers & Supervisors",
-      "Manual attendance corrections, leaves & exports",
+      "Complete product control across all companies",
+      "Edit Super Admin profile, ID, email, password & Graphic UI/Theme",
+      "Add new Super Admins & Company Admins (primary Super Admin locked)",
+      "Full employee, salary, leave, holiday, report & audit control",
     ],
   },
   company_admin: {
     label: "Company Admin",
-    shortLabel: "Co. Admin",
-    description: "Full administrative access scoped to a single assigned company.",
+    shortLabel: "Company Admin",
+    description:
+      "Full control of their assigned company, including offices, rules, employees, salaries, and adding company Managers & Supervisors.",
     permissions: [
-      "Own assigned company only",
-      "Manage own company offices, rules & shifts",
-      "Add, edit & remove own employees",
+      "Full access to assigned company only",
+      "Add/edit/remove employees & manage salaries",
+      "Toggle whether Managers can view employee salaries",
+      "Add & manage Managers & Supervisors inside their company",
     ],
   },
   manager: {
-    label: "Manager (All Companies + Employees)",
+    label: "Manager",
     shortLabel: "Manager",
-    description: "Can view all companies and add, edit, or remove employees across companies.",
+    description:
+      "Views companies (all or assigned), adds/removes employees, and views calculated working-hours salary when permitted by Admin.",
     permissions: [
-      "View all companies overview & live map",
+      "View all companies (or assigned company)",
       "Add, edit, deactivate & remove employees",
-      "View attendance records & export reports",
+      "View calculated monthly salary (unless hidden by Admin)",
     ],
   },
   supervisor: {
-    label: "Supervisor (Company Monitor)",
+    label: "Supervisor",
     shortLabel: "Supervisor",
-    description: "Assigned to one specific company; can view only that company's employee monthly graphs and details.",
+    description:
+      "Assigned to one specific company; can view only that company's employee monthly graphs and details.",
     permissions: [
       "Assigned company only",
       "View monthly attendance graphs & trends",
-      "View employee details & monthly attendance history (read-only)",
+      "View employee details & monthly attendance history (no salary access)",
     ],
   },
   employee: {
     label: "Employee",
     shortLabel: "Employee",
-    description: "Mobile/web geofenced check-in/out, personal attendance calendar, and leave requests.",
+    description: "Geofenced check-in/out, personal attendance calendar, and leave requests.",
     permissions: [
       "Own company geofenced check-in / check-out",
       "View own attendance & request leaves",
@@ -66,8 +70,10 @@ export function isPortalRole(role: UserRole): boolean {
   return role === "super_admin" || role === "company_admin" || role === "manager" || role === "supervisor";
 }
 
-export function canViewAllCompanies(role: UserRole): boolean {
-  return role === "super_admin" || role === "manager";
+export function canViewAllCompanies(role: UserRole, companyId?: string | null): boolean {
+  if (role === "super_admin") return true;
+  if (role === "manager" && !companyId) return true;
+  return false;
 }
 
 export function canManageCompanySettings(role: UserRole): boolean {
@@ -79,11 +85,24 @@ export function canManageEmployees(role: UserRole): boolean {
 }
 
 export function canManageTeamRoles(role: UserRole): boolean {
+  return role === "super_admin" || role === "company_admin";
+}
+
+export function canEditPlatformDesign(role: UserRole): boolean {
   return role === "super_admin";
 }
 
 export function canCorrectAttendanceOrLeaves(role: UserRole): boolean {
   return role === "super_admin" || role === "company_admin";
+}
+
+export function canViewEmployeeSalary(
+  role: UserRole,
+  showSalaryToManager = true
+): boolean {
+  if (role === "super_admin" || role === "company_admin") return true;
+  if (role === "manager") return showSalaryToManager;
+  return false;
 }
 
 export function canAccessAdminPath(role: UserRole, pathname: string): boolean {

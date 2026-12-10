@@ -19,13 +19,6 @@ const ThemeContext = createContext<ThemeContextValue>({
 const STORAGE_KEY = "attendx_theme";
 const THEME_EVENT = "attendx-theme-change";
 
-function getClientTheme(): Theme {
-  if (typeof window === "undefined") return "dark";
-  const saved = window.localStorage.getItem(STORAGE_KEY);
-  if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 function subscribeTheme(callback: () => void) {
   window.addEventListener(THEME_EVENT, callback);
   window.addEventListener("storage", callback);
@@ -35,8 +28,26 @@ function subscribeTheme(callback: () => void) {
   };
 }
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const theme = useSyncExternalStore(subscribeTheme, getClientTheme, () => "dark" as Theme);
+export function ThemeProvider({
+  children,
+  defaultTheme = "dark",
+}: {
+  children: React.ReactNode;
+  defaultTheme?: "light" | "dark" | "system";
+}) {
+  const getInitial = (): Theme => {
+    if (typeof window === "undefined") return defaultTheme === "light" ? "light" : "dark";
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+    if (defaultTheme === "light" || defaultTheme === "dark") return defaultTheme;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  };
+
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    getInitial,
+    () => (defaultTheme === "light" ? "light" : "dark") as Theme
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");

@@ -28,7 +28,7 @@ import { useTheme } from "@/components/providers/ThemeProvider";
 import { IdleSessionGuard } from "./IdleSessionGuard";
 import { canViewAllCompanies } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
-import type { Company, Profile } from "@/types/database";
+import type { Company, PlatformSettings, Profile } from "@/types/database";
 
 export interface NavItem {
   href: string;
@@ -72,6 +72,7 @@ interface AppShellProps {
   roleLabel: string;
   timeoutMinutes?: number;
   unreadNotifications?: number;
+  platformSettings?: PlatformSettings;
   children: React.ReactNode;
 }
 
@@ -83,6 +84,7 @@ export function AppShell({
   roleLabel,
   timeoutMinutes = 60,
   unreadNotifications = 0,
+  platformSettings,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -123,7 +125,9 @@ export function AppShell({
     router.push(qs ? `${pathname}?${qs}` : pathname);
   };
 
-  const canSwitchCompany = canViewAllCompanies(profile.role);
+  const canSwitchCompany = canViewAllCompanies(profile.role, profile.company_id);
+  const appName = platformSettings?.app_name || "AttendX";
+  const brandLogo = profile.role === "employee" && company?.logo_url ? company.logo_url : platformSettings?.logo_url || company?.logo_url || null;
 
   const buildHref = (href: string) => {
     if (!canSwitchCompany || selectedCompanyId === "all") return href;
@@ -154,10 +158,10 @@ export function AppShell({
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between border-r border-slate-200/70 bg-white/65 p-4 backdrop-blur-2xl dark:border-slate-800/80 dark:bg-slate-950/65 lg:flex xl:w-68">
           <div className="space-y-6 overflow-y-auto pr-1">
             <div className="flex items-center gap-3 px-2 pt-1">
-              {company?.logo_url ? (
+              {brandLogo ? (
                 <img
-                  src={company.logo_url}
-                  alt={company.name}
+                  src={brandLogo}
+                  alt={company?.name || appName}
                   className="h-10 w-10 rounded-xl object-cover shadow-md ring-2 ring-indigo-500/30"
                 />
               ) : (
@@ -167,7 +171,7 @@ export function AppShell({
               )}
               <div className="min-w-0">
                 <p className="truncate text-base font-extrabold tracking-tight">
-                  {profile.role === "employee" && company ? company.name : "AttendX"}
+                  {profile.role === "employee" && company ? company.name : appName}
                 </p>
                 <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {roleLabel}
@@ -258,10 +262,10 @@ export function AppShell({
               </button>
 
               <div className="flex min-w-0 items-center gap-2 lg:hidden">
-                {company?.logo_url ? (
+                {brandLogo ? (
                   <img
-                    src={company.logo_url}
-                    alt={company.name}
+                    src={brandLogo}
+                    alt={company?.name || appName}
                     className="h-7 w-7 shrink-0 rounded-lg object-cover"
                   />
                 ) : (
@@ -270,7 +274,7 @@ export function AppShell({
                   </div>
                 )}
                 <span className="truncate text-sm font-bold">
-                  {profile.role === "employee" && company ? company.name : "AttendX"}
+                  {profile.role === "employee" && company ? company.name : appName}
                 </span>
               </div>
 
@@ -355,7 +359,7 @@ export function AppShell({
               <div className="space-y-5 overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <span className="brand-gradient-text text-lg font-extrabold">
-                    {profile.role === "employee" && company ? company.name : "AttendX"}
+                    {profile.role === "employee" && company ? company.name : appName}
                   </span>
                   <button
                     type="button"

@@ -6,6 +6,7 @@ import {
   requireApiRoles,
   writeAuditLog,
 } from "@/lib/auth/session";
+import { canViewEmployeeSalary } from "@/lib/auth/roles";
 import { createEmployeeSchema } from "@/lib/validation/schemas";
 
 export async function GET(request: NextRequest) {
@@ -22,7 +23,9 @@ export async function GET(request: NextRequest) {
     .order("created_at", { ascending: false });
 
   if (
-    (auth.ctx.profile.role === "company_admin" || auth.ctx.profile.role === "supervisor") &&
+    (auth.ctx.profile.role === "company_admin" ||
+      auth.ctx.profile.role === "supervisor" ||
+      (auth.ctx.profile.role === "manager" && auth.ctx.profile.company_id)) &&
     auth.ctx.profile.company_id
   ) {
     query = query.eq("company_id", auth.ctx.profile.company_id);
@@ -30,9 +33,42 @@ export async function GET(request: NextRequest) {
     query = query.eq("company_id", companyId);
   }
 
-  const { data, error } = await query;
+  const [{ data, error }, { data: rulesRows }] = await Promise.all([
+    query,
+    admin.from("company_rules").select("company_id, show_salary_to_manager"),
+  ]);
+
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ employees: data || [] });
+
+  const salaryVisibleMap = new Map(
+    (rulesRows || []).map((r) => [r.company_id, r.show_salary_to_manager ?? true])
+  );
+
+  const sanitized = (data || []).map((emp) => {
+    const allowed = canViewEmployeeSalary(
+      auth.ctx.profile.role,
+      salaryVisibleMap.get(emp.company_id) ?? true
+    );
+    if (allowed) return emp;
+    if (Array.isArray(emp.employee_details)) {
+      return {
+        ...emp,
+        employee_details: emp.employee_details.map((d: Record<string, unknown>) => ({
+          ...d,
+          monthly_salary: undefined,
+        })),
+      };
+    }
+    if (emp.employee_details) {
+      return {
+        ...emp,
+        employee_details: { ...emp.employee_details, monthly_salary: undefined },
+      };
+    }
+    return emp;
+  });
+
+  return NextResponse.json({ employees: sanitized });
 }
 
 export async function POST(request: NextRequest) {
@@ -96,6 +132,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: profileError.message }, { status: 400 });
     }
 
+    let allowSalaryWrite =
+      auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "company_admin";
+    if (!allowSalaryWrite && auth.ctx.profile.role === "manager") {
+      const { data: compRule } = await admin
+        .from("company_rules")
+        .select("show_salary_to_manager")
+        .eq("company_id", input.company_id)
+        .single();
+      allowSalaryWrite = compRule?.show_salary_to_manager ?? true;
+    }
+
     const { error: detailsError } = await admin.from("employee_details").insert({
       user_id: userId,
       company_id: input.company_id,
@@ -105,6 +152,7 @@ export async function POST(request: NextRequest) {
       office_id: input.office_id || null,
       phone: input.phone || null,
       joining_date: input.joining_date || new Date().toISOString().slice(0, 10),
+      monthly_salary: allowSalaryWrite ? input.monthly_salary ?? 0 : 0,
     });
 
     if (detailsError) {

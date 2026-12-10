@@ -4,22 +4,31 @@ import { requireApiRoles, writeAuditLog } from "@/lib/auth/session";
 import { createTeamMemberSchema } from "@/lib/validation/schemas";
 
 export async function GET() {
-  const auth = await requireApiRoles(["super_admin"]);
+  const auth = await requireApiRoles(["super_admin", "company_admin"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   const admin = createAdminClient();
-  const { data, error } = await admin
+  let query = admin
     .from("profiles")
-    .select("id, role, company_id, full_name, email, status, must_change_password, created_at, company:companies(id, name)")
+    .select(
+      "id, role, company_id, full_name, email, employee_code, status, is_primary_owner, must_change_password, created_at, company:companies(id, name)"
+    )
     .in("role", ["super_admin", "company_admin", "manager", "supervisor"])
     .order("created_at", { ascending: true });
 
+  if (auth.ctx.profile.role === "company_admin" && auth.ctx.profile.company_id) {
+    query = query
+      .eq("company_id", auth.ctx.profile.company_id)
+      .in("role", ["manager", "supervisor"]);
+  }
+
+  const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ members: data || [] });
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireApiRoles(["super_admin"]);
+  const auth = await requireApiRoles(["super_admin", "company_admin"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   try {
@@ -33,9 +42,34 @@ export async function POST(request: NextRequest) {
     }
 
     const input = parsed.data;
-    const email = input.email.toLowerCase();
-    const assignedCompanyId = input.role === "supervisor" ? input.company_id || null : null;
+    const isSuperAdmin = auth.ctx.profile.role === "super_admin";
 
+    if (!isSuperAdmin) {
+      // Company Admins can only add Managers & Supervisors inside their own company
+      if (input.role === "super_admin" || input.role === "company_admin") {
+        return NextResponse.json(
+          { error: "Only the Super Admin can create Admin or Super Admin accounts." },
+          { status: 403 }
+        );
+      }
+    }
+
+    const assignedCompanyId = !isSuperAdmin
+      ? auth.ctx.profile.company_id
+      : input.role === "super_admin"
+        ? null
+        : input.role === "manager"
+          ? input.company_id || null
+          : input.company_id || null;
+
+    if ((input.role === "supervisor" || input.role === "company_admin") && !assignedCompanyId) {
+      return NextResponse.json(
+        { error: "Please select an assigned company for this role." },
+        { status: 400 }
+      );
+    }
+
+    const email = input.email.toLowerCase();
     const admin = createAdminClient();
     const { data: createdAuth, error: authErr } = await admin.auth.admin.createUser({
       email,
@@ -61,6 +95,7 @@ export async function POST(request: NextRequest) {
         full_name: input.full_name,
         email,
         status: "active",
+        is_primary_owner: false,
         must_change_password: false,
       })
       .select("*, company:companies(id, name)")

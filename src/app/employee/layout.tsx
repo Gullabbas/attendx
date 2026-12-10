@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
 import { requirePageAuth } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { getPlatformSettings } from "@/lib/platform/settings";
 import { AppShell, type NavItem } from "@/components/layout/AppShell";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export default async function EmployeeLayout({ children }: { children: React.Rea
   const ctx = await requirePageAuth({ requiredRole: "employee" });
   const supabase = await createClient();
 
-  const [{ data: rules }, { count: unreadCount }] = await Promise.all([
+  const [{ data: rules }, { count: unreadCount }, platformSettings] = await Promise.all([
     ctx.profile.company_id
       ? supabase
           .from("company_rules")
@@ -30,6 +31,7 @@ export default async function EmployeeLayout({ children }: { children: React.Rea
       .select("id", { count: "exact", head: true })
       .eq("user_id", ctx.userId)
       .eq("is_read", false),
+    getPlatformSettings(),
   ]);
 
   return (
@@ -41,6 +43,7 @@ export default async function EmployeeLayout({ children }: { children: React.Rea
         roleLabel="Employee Portal"
         timeoutMinutes={rules?.session_timeout_minutes ?? 60}
         unreadNotifications={unreadCount ?? 0}
+        platformSettings={platformSettings}
       >
         {children}
       </AppShell>

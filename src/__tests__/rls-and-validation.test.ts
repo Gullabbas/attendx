@@ -10,10 +10,13 @@ import {
 } from "@/lib/validation/schemas";
 import {
   canAccessAdminPath,
+  canEditPlatformDesign,
   canManageEmployees,
   canManageTeamRoles,
   canViewAllCompanies,
+  canViewEmployeeSalary,
 } from "@/lib/auth/roles";
+import { calculateMonthlySalary } from "@/lib/attendance/salary";
 
 describe("RLS SQL Migrations & Zod Validation", () => {
   const migrationsDir = path.resolve(process.cwd(), "supabase/migrations");
@@ -116,5 +119,30 @@ describe("RLS SQL Migrations & Zod Validation", () => {
         new_password: "NewPassword1",
       }).success
     ).toBe(true);
+  });
+
+  it("calculates working-hours salary and enforces manager salary visibility", () => {
+    // Dec 2026 has 31 days; Sundays (0) = Dec 6, 13, 20, 27 (4 days) -> 27 working days
+    // 27 * 8h = 216 expected hours. Base 108,000 => 500/hr. 180h worked => 90,000.
+    const sal = calculateMonthlySalary({
+      monthlySalary: 108000,
+      workedMinutes: 180 * 60,
+      year: 2026,
+      monthOneIndexed: 12,
+      minFullDayHours: 8,
+      weeklyOffDays: [0],
+    });
+    expect(sal.workingDaysInMonth).toBe(27);
+    expect(sal.expectedMonthlyHours).toBe(216);
+    expect(sal.hourlyRate).toBe(500);
+    expect(sal.calculatedSalary).toBe(90000);
+
+    expect(canEditPlatformDesign("super_admin")).toBe(true);
+    expect(canEditPlatformDesign("company_admin")).toBe(false);
+    expect(canViewEmployeeSalary("super_admin", false)).toBe(true);
+    expect(canViewEmployeeSalary("company_admin", false)).toBe(true);
+    expect(canViewEmployeeSalary("manager", true)).toBe(true);
+    expect(canViewEmployeeSalary("manager", false)).toBe(false);
+    expect(canViewEmployeeSalary("supervisor", true)).toBe(false);
   });
 });

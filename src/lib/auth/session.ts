@@ -150,7 +150,8 @@ export function assertAdminCompanyScope(
   ctx: AuthContext,
   targetCompanyId: string | null | undefined
 ): NextResponse | null {
-  if (ctx.profile.role === "super_admin" || ctx.profile.role === "manager") return null;
+  if (ctx.profile.role === "super_admin") return null;
+  if (ctx.profile.role === "manager" && !ctx.profile.company_id) return null;
   if (!targetCompanyId || targetCompanyId !== ctx.profile.company_id) {
     return NextResponse.json(
       { error: "Forbidden: You can only access your assigned company." },

@@ -20,15 +20,24 @@ export async function PATCH(request: NextRequest) {
     const input = parsed.data;
     const isSuperAdmin = auth.ctx.profile.role === "super_admin";
 
-    if (input.email && input.email.toLowerCase() !== auth.ctx.profile.email.toLowerCase() && !isSuperAdmin) {
+    if (
+      input.email &&
+      input.email.toLowerCase() !== auth.ctx.profile.email.toLowerCase() &&
+      !isSuperAdmin
+    ) {
       return NextResponse.json(
-        { error: "Only the main Super Admin can change their admin email address." },
+        { error: "Only the Super Admin can change their login email address directly." },
         { status: 403 }
       );
     }
 
     const admin = createAdminClient();
-    const authUpdates: { email?: string; email_confirm?: boolean; password?: string; user_metadata?: Record<string, unknown> } = {};
+    const authUpdates: {
+      email?: string;
+      email_confirm?: boolean;
+      password?: string;
+      user_metadata?: Record<string, unknown>;
+    } = {};
     const profileUpdates: Record<string, unknown> = {};
 
     if (input.email && input.email.toLowerCase() !== auth.ctx.profile.email.toLowerCase()) {
@@ -41,6 +50,14 @@ export async function PATCH(request: NextRequest) {
     if (input.full_name && input.full_name !== auth.ctx.profile.full_name) {
       authUpdates.user_metadata = { full_name: input.full_name };
       profileUpdates.full_name = input.full_name;
+    }
+
+    if (input.employee_code !== undefined) {
+      profileUpdates.employee_code = input.employee_code || null;
+    }
+
+    if (input.avatar_url !== undefined) {
+      profileUpdates.avatar_url = input.avatar_url === "" ? null : input.avatar_url;
     }
 
     if (input.new_password && input.new_password.length >= 8) {
@@ -74,6 +91,7 @@ export async function PATCH(request: NextRequest) {
       details: {
         email_changed: Boolean(profileUpdates.email),
         password_changed: Boolean(authUpdates.password),
+        id_changed: input.employee_code !== undefined,
         name_changed: Boolean(profileUpdates.full_name),
       },
     });
@@ -82,6 +100,10 @@ export async function PATCH(request: NextRequest) {
       success: true,
       email: (profileUpdates.email as string) || auth.ctx.profile.email,
       full_name: (profileUpdates.full_name as string) || auth.ctx.profile.full_name,
+      employee_code:
+        profileUpdates.employee_code !== undefined
+          ? profileUpdates.employee_code
+          : auth.ctx.profile.employee_code,
     });
   } catch (err) {
     console.error("Update admin account error:", err);

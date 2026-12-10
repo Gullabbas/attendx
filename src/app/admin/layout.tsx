@@ -3,6 +3,7 @@ import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getScopedCompanies } from "@/lib/admin/queries";
 import { canAccessAdminPath, ROLE_META } from "@/lib/auth/roles";
+import { getPlatformSettings } from "@/lib/platform/settings";
 import { AppShell, type NavItem } from "@/components/layout/AppShell";
 import type { Company } from "@/types/database";
 
@@ -25,7 +26,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const ctx = await requirePageAuth({ requiredRole: "admin" });
   const admin = createAdminClient();
 
-  const [companies, unreadRes] = await Promise.all([
+  const [companies, unreadRes, platformSettings] = await Promise.all([
     getScopedCompanies(ctx),
     ctx.profile.role === "super_admin" || ctx.profile.role === "company_admin"
       ? admin
@@ -33,6 +34,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           .select("id", { count: "exact", head: true })
           .eq("is_read", false)
       : Promise.resolve({ count: 0 }),
+    getPlatformSettings(),
   ]);
 
   const visibleNav = ADMIN_NAV.filter((item) =>
@@ -48,6 +50,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         navItems={visibleNav}
         roleLabel={ROLE_META[ctx.profile.role]?.shortLabel || "Admin"}
         unreadNotifications={unreadRes.count ?? 0}
+        platformSettings={platformSettings}
       >
         {children}
       </AppShell>

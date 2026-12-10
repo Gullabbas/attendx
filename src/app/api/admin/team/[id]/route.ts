@@ -7,7 +7,7 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiRoles(["super_admin"]);
+  const auth = await requireApiRoles(["super_admin", "company_admin"]);
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
 
@@ -24,18 +24,62 @@ export async function PATCH(
   const { data: existing } = await admin.from("profiles").select("*").eq("id", id).single();
   if (!existing) return NextResponse.json({ error: "Team member not found." }, { status: 404 });
 
+  const isSuperAdmin = auth.ctx.profile.role === "super_admin";
+
+  // Protect the primary product Super Admin from being demoted or deactivated
+  if (existing.is_primary_owner) {
+    if (parsed.data.role && parsed.data.role !== "super_admin") {
+      return NextResponse.json(
+        { error: "The primary Super Admin's role cannot be changed." },
+        { status: 403 }
+      );
+    }
+    if (parsed.data.status && parsed.data.status !== "active") {
+      return NextResponse.json(
+        { error: "The primary Super Admin cannot be deactivated." },
+        { status: 403 }
+      );
+    }
+    if (!isSuperAdmin) {
+      return NextResponse.json(
+        { error: "Forbidden: Cannot modify the primary Super Admin." },
+        { status: 403 }
+      );
+    }
+  }
+
+  if (!isSuperAdmin) {
+    if (
+      existing.company_id !== auth.ctx.profile.company_id ||
+      existing.role === "super_admin" ||
+      existing.role === "company_admin"
+    ) {
+      return NextResponse.json(
+        { error: "Company Admins can only manage Managers and Supervisors in their own company." },
+        { status: 403 }
+      );
+    }
+    if (parsed.data.role === "super_admin" || parsed.data.role === "company_admin") {
+      return NextResponse.json(
+        { error: "Only the Super Admin can assign Admin or Super Admin roles." },
+        { status: 403 }
+      );
+    }
+  }
+
   const input = parsed.data;
   const nextRole = input.role || existing.role;
-  const nextCompanyId =
-    nextRole === "supervisor"
-      ? input.company_id !== undefined
+  const nextCompanyId = !isSuperAdmin
+    ? auth.ctx.profile.company_id
+    : nextRole === "super_admin"
+      ? null
+      : input.company_id !== undefined
         ? input.company_id
-        : existing.company_id
-      : null;
+        : existing.company_id;
 
-  if (nextRole === "supervisor" && !nextCompanyId) {
+  if ((nextRole === "supervisor" || nextRole === "company_admin") && !nextCompanyId) {
     return NextResponse.json(
-      { error: "Supervisor must be assigned to a company." },
+      { error: "This role must be assigned to a company." },
       { status: 400 }
     );
   }
@@ -94,7 +138,7 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiRoles(["super_admin"]);
+  const auth = await requireApiRoles(["super_admin", "company_admin"]);
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
 
@@ -105,6 +149,27 @@ export async function DELETE(
   const admin = createAdminClient();
   const { data: target } = await admin.from("profiles").select("*").eq("id", id).single();
   if (!target) return NextResponse.json({ error: "Team member not found." }, { status: 404 });
+
+  // Requirement 4: Existing primary Super Admin can NEVER be removed; newly added Super Admins CAN be removed by Super Admin
+  if (target.is_primary_owner) {
+    return NextResponse.json(
+      { error: "The primary Super Admin cannot be removed from the product." },
+      { status: 403 }
+    );
+  }
+
+  if (auth.ctx.profile.role !== "super_admin") {
+    if (
+      target.company_id !== auth.ctx.profile.company_id ||
+      target.role === "super_admin" ||
+      target.role === "company_admin"
+    ) {
+      return NextResponse.json(
+        { error: "Company Admins can only remove Managers and Supervisors inside their own company." },
+        { status: 403 }
+      );
+    }
+  }
 
   const { error } = await admin.auth.admin.deleteUser(id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });

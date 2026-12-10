@@ -40,6 +40,24 @@ export interface CompanyRules {
   weekly_off_days: number[];
   session_timeout_minutes: number;
   max_jump_speed_kmh: number;
+  show_salary_to_manager?: boolean;
+  salary_currency?: string;
+}
+
+export interface PlatformSettings {
+  id: string;
+  app_name: string;
+  tagline: string;
+  logo_url: string | null;
+  primary_color: string;
+  secondary_color: string;
+  accent_color: string;
+  default_theme: "light" | "dark" | "system";
+  card_radius: "rounded-xl" | "rounded-2xl" | "rounded-3xl";
+  glass_intensity: "subtle" | "balanced" | "intense";
+  enable_3d_effects: boolean;
+  enable_animations: boolean;
+  login_bg_style: "mesh" | "aurora" | "minimal";
 }
 
 export interface Office {
@@ -76,6 +94,7 @@ export interface Profile {
   avatar_url: string | null;
   status: EmployeeStatus;
   must_change_password: boolean;
+  is_primary_owner?: boolean;
   theme_preference: "light" | "dark" | "system";
   last_active_at: string | null;
   created_at: string;
@@ -90,6 +109,7 @@ export interface EmployeeDetails {
   office_id: string | null;
   phone: string | null;
   joining_date: string;
+  monthly_salary?: number;
 }
 
 export interface EmployeeWithDetails extends Profile {

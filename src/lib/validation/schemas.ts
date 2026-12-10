@@ -62,6 +62,8 @@ export const companyRulesSchema = z.object({
   weekly_off_days: z.array(z.number().int().min(0).max(6)),
   session_timeout_minutes: z.number().int().min(5).max(1440),
   max_jump_speed_kmh: z.number().min(20).max(1200).optional(),
+  show_salary_to_manager: z.boolean().optional(),
+  salary_currency: z.string().trim().min(3).max(6).optional(),
 });
 
 export const shiftSchema = z.object({
@@ -87,6 +89,7 @@ export const createEmployeeSchema = z.object({
   office_id: z.string().uuid().optional().nullable(),
   phone: z.string().trim().max(40).optional().nullable(),
   joining_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  monthly_salary: z.number().min(0).max(100000000).optional().default(0),
   avatar_url: z.string().trim().url().optional().nullable().or(z.literal("")),
 });
 
@@ -101,6 +104,7 @@ export const updateEmployeeSchema = z.object({
   office_id: z.string().uuid().optional().nullable(),
   phone: z.string().trim().max(40).optional().nullable(),
   joining_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  monthly_salary: z.number().min(0).max(100000000).optional(),
   reset_password: z.string().min(8).optional(),
   reset_device_binding: z.boolean().optional(),
 });
@@ -158,7 +162,17 @@ export const holidaySchema = z.object({
 export const updateAdminAccountSchema = z
   .object({
     full_name: z.string().trim().min(2).max(120).optional(),
+    employee_code: z.string().trim().max(40).optional().nullable(),
     email: z.string().trim().email("Please enter a valid email address.").optional(),
+    avatar_url: z
+      .string()
+      .trim()
+      .refine(
+        (v) => v === "" || /^https?:\/\//i.test(v) || /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(v),
+        "Avatar must be a valid image URL or uploaded image."
+      )
+      .optional()
+      .nullable(),
     new_password: z
       .string()
       .min(8, "Password must be at least 8 characters.")
@@ -168,7 +182,14 @@ export const updateAdminAccountSchema = z
       .or(z.literal("")),
   })
   .refine(
-    (d) => Boolean(d.full_name || d.email || (d.new_password && d.new_password.length > 0)),
+    (d) =>
+      Boolean(
+        d.full_name ||
+          d.employee_code !== undefined ||
+          d.email ||
+          d.avatar_url !== undefined ||
+          (d.new_password && d.new_password.length > 0)
+      ),
     { message: "Provide at least one field to update." }
   );
 
@@ -177,19 +198,45 @@ export const createTeamMemberSchema = z
     full_name: z.string().trim().min(2).max(120),
     email: z.string().trim().email(),
     temporary_password: z.string().min(8, "Password must be at least 8 characters."),
-    role: z.enum(["super_admin", "manager", "supervisor"]),
+    role: z.enum(["super_admin", "company_admin", "manager", "supervisor"]),
     company_id: z.string().uuid().optional().nullable(),
   })
-  .refine((d) => d.role !== "supervisor" || Boolean(d.company_id), {
-    message: "Please select an assigned company for the Supervisor.",
-    path: ["company_id"],
-  });
+  .refine(
+    (d) => (d.role !== "supervisor" && d.role !== "company_admin") || Boolean(d.company_id),
+    {
+      message: "Please select an assigned company for this role.",
+      path: ["company_id"],
+    }
+  );
 
 export const updateTeamMemberSchema = z.object({
   full_name: z.string().trim().min(2).max(120).optional(),
   email: z.string().trim().email().optional(),
-  role: z.enum(["super_admin", "manager", "supervisor"]).optional(),
+  role: z.enum(["super_admin", "company_admin", "manager", "supervisor"]).optional(),
   company_id: z.string().uuid().optional().nullable(),
   status: z.enum(["active", "inactive", "suspended"]).optional(),
   reset_password: z.string().min(8).optional().or(z.literal("")),
+});
+
+export const platformSettingsSchema = z.object({
+  app_name: z.string().trim().min(2).max(60),
+  tagline: z.string().trim().min(2).max(140),
+  logo_url: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "" || /^https?:\/\//i.test(v) || /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(v),
+      "Logo must be a valid image URL or uploaded image."
+    )
+    .optional()
+    .nullable(),
+  primary_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Invalid hex color."),
+  secondary_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Invalid hex color."),
+  accent_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Invalid hex color."),
+  default_theme: z.enum(["light", "dark", "system"]),
+  card_radius: z.enum(["rounded-xl", "rounded-2xl", "rounded-3xl"]),
+  glass_intensity: z.enum(["subtle", "balanced", "intense"]),
+  enable_3d_effects: z.boolean(),
+  enable_animations: z.boolean(),
+  login_bg_style: z.enum(["mesh", "aurora", "minimal"]),
 });
