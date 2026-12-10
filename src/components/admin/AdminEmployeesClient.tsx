@@ -26,6 +26,7 @@ import {
   StatusBadge,
   Textarea,
 } from "@/components/ui/primitives";
+import { EmployeeMonthlyChart } from "@/components/charts/AdminCharts";
 import { useToast } from "@/components/providers/ToastProvider";
 import { formatDateInZone, formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
 import type {
@@ -48,12 +49,14 @@ export function AdminEmployeesClient({
   offices,
   shifts,
   recentAttendance,
+  canManage,
 }: {
   employees: AdminEmployeeRow[];
   companies: Company[];
   offices: Office[];
   shifts: Shift[];
   recentAttendance: AttendanceRecord[];
+  canManage: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -341,25 +344,60 @@ export function AdminEmployeesClient({
     return recentAttendance.filter((r) => r.user_id === historyTarget.id);
   }, [historyTarget, recentAttendance]);
 
+  const historyStats = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setUTCDate(cutoff.getUTCDate() - 29);
+    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const last30 = historyRecords.filter((r) => r.work_date >= cutoffStr);
+
+    const byDate = new Map(last30.map((r) => [r.work_date, r]));
+    const chartData = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - i);
+      const iso = d.toISOString().slice(0, 10);
+      const rec = byDate.get(iso);
+      chartData.push({
+        date: iso.slice(5),
+        hours: rec ? Number(((rec.worked_minutes || 0) / 60).toFixed(1)) : 0,
+        status: rec?.status || "none",
+      });
+    }
+
+    return {
+      present: last30.filter((r) => r.status === "present").length,
+      late: last30.filter((r) => r.status === "late").length,
+      absent: last30.filter((r) => r.status === "absent").length,
+      totalMinutes: last30.reduce((sum, r) => sum + (r.worked_minutes || 0), 0),
+      chartData,
+    };
+  }, [historyRecords]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Employees Directory</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">
+            {canManage ? "Employees Directory" : "Company Employees & Monthly Graphs"}
+          </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Provision accounts, assign shifts & offices, bulk import CSV, and manage access
+            {canManage
+              ? "Provision accounts, assign shifts & offices, bulk import CSV, and manage access"
+              : "View assigned company employee details and 30-day attendance performance"}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setBulkOpen(true)}>
-            <Upload className="h-4 w-4" />
-            Bulk CSV Import
-          </Button>
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Add Employee
-          </Button>
-        </div>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setBulkOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Bulk CSV Import
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Add Employee
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Filters */}
@@ -433,48 +471,58 @@ export function AdminEmployeesClient({
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => setHistoryTarget(row)} title="View History">
+                          <Button
+                            variant={canManage ? "ghost" : "secondary"}
+                            size="sm"
+                            onClick={() => setHistoryTarget(row)}
+                            title="View Details & Monthly Graph"
+                          >
                             <Eye className="h-3.5 w-3.5" />
+                            {!canManage && <span>Details & Month Graph</span>}
                           </Button>
-                          <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>
-                            Edit
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setResetTarget(row)}
-                            title="Reset Password"
-                          >
-                            <KeyRound className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleResetDevice(row)}
-                            title="Unbind Device"
-                          >
-                            <Smartphone className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => toggleStatus(row)}
-                            title={row.status === "active" ? "Deactivate" : "Reactivate"}
-                          >
-                            {row.status === "active" ? (
-                              <UserMinus className="h-3.5 w-3.5 text-amber-500" />
-                            ) : (
-                              <UserCheck className="h-3.5 w-3.5 text-emerald-500" />
-                            )}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setDeleteTarget(row)}
-                            title="Delete"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                          </Button>
+                          {canManage && (
+                            <>
+                              <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>
+                                Edit
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setResetTarget(row)}
+                                title="Reset Password"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleResetDevice(row)}
+                                title="Unbind Device"
+                              >
+                                <Smartphone className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => toggleStatus(row)}
+                                title={row.status === "active" ? "Deactivate" : "Reactivate"}
+                              >
+                                {row.status === "active" ? (
+                                  <UserMinus className="h-3.5 w-3.5 text-amber-500" />
+                                ) : (
+                                  <UserCheck className="h-3.5 w-3.5 text-emerald-500" />
+                                )}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDeleteTarget(row)}
+                                title="Delete"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -633,31 +681,84 @@ export function AdminEmployeesClient({
         </form>
       </Modal>
 
-      {/* Employee Attendance History Modal */}
+      {/* Employee Details & 30-Day Monthly Attendance Graph Modal */}
       <Modal
         open={Boolean(historyTarget)}
         onClose={() => setHistoryTarget(null)}
-        title={`${historyTarget?.full_name || "Employee"} — Recent Attendance`}
+        title={`${historyTarget?.full_name || "Employee"} — Monthly Graph & Details`}
       >
-        {historyRecords.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">No recent attendance records found.</p>
-        ) : (
-          <div className="space-y-2">
-            {historyRecords.slice(0, 15).map((r) => (
-              <div
-                key={r.id}
-                className="flex items-center justify-between rounded-xl border border-slate-200/70 p-2.5 text-xs dark:border-slate-800"
-              >
-                <div>
-                  <p className="font-semibold">{formatDateInZone(r.work_date)}</p>
-                  <p className="text-[11px] text-slate-500">
-                    In: {formatTimeInZone(r.check_in_at)} · Out: {formatTimeInZone(r.check_out_at)} ·{" "}
-                    {formatMinutesAsHours(r.worked_minutes)}
-                  </p>
-                </div>
-                <StatusBadge status={r.status} />
+        {historyTarget && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-slate-200/70 bg-white/50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+              <div>
+                <p className="text-[10px] uppercase text-slate-500">Email</p>
+                <p className="truncate font-semibold">{historyTarget.email}</p>
               </div>
-            ))}
+              <div>
+                <p className="text-[10px] uppercase text-slate-500">Code / Phone</p>
+                <p className="font-semibold">
+                  {historyTarget.employee_code || "—"} · {getDetails(historyTarget)?.phone || "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-slate-500">Department</p>
+                <p className="font-semibold">
+                  {getDetails(historyTarget)?.department || "General"} ({getDetails(historyTarget)?.designation || "Staff"})
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase text-slate-500">Joining Date</p>
+                <p className="font-semibold">{getDetails(historyTarget)?.joining_date || "—"}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              <div className="rounded-xl bg-emerald-500/10 p-2">
+                <p className="text-[10px] text-slate-500">Present</p>
+                <p className="text-base font-extrabold text-emerald-500">{historyStats.present}</p>
+              </div>
+              <div className="rounded-xl bg-amber-500/10 p-2">
+                <p className="text-[10px] text-slate-500">Late</p>
+                <p className="text-base font-extrabold text-amber-500">{historyStats.late}</p>
+              </div>
+              <div className="rounded-xl bg-rose-500/10 p-2">
+                <p className="text-[10px] text-slate-500">Absent</p>
+                <p className="text-base font-extrabold text-rose-500">{historyStats.absent}</p>
+              </div>
+              <div className="rounded-xl bg-indigo-500/10 p-2">
+                <p className="text-[10px] text-slate-500">Worked</p>
+                <p className="text-sm font-extrabold text-indigo-500">
+                  {formatMinutesAsHours(historyStats.totalMinutes)}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-bold">30-Day Daily Hours Worked Graph</p>
+              <EmployeeMonthlyChart data={historyStats.chartData} />
+            </div>
+
+            {historyRecords.length === 0 ? (
+              <p className="py-4 text-center text-xs text-slate-500">No recent attendance records found.</p>
+            ) : (
+              <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                {historyRecords.slice(0, 15).map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-200/70 p-2.5 text-xs dark:border-slate-800"
+                  >
+                    <div>
+                      <p className="font-semibold">{formatDateInZone(r.work_date)}</p>
+                      <p className="text-[11px] text-slate-500">
+                        In: {formatTimeInZone(r.check_in_at)} · Out: {formatTimeInZone(r.check_out_at)} ·{" "}
+                        {formatMinutesAsHours(r.worked_minutes)}
+                      </p>
+                    </div>
+                    <StatusBadge status={r.status} />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Modal>

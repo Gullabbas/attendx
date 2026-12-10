@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { IdleSessionGuard } from "./IdleSessionGuard";
+import { canViewAllCompanies } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 import type { Company, Profile } from "@/types/database";
 
@@ -122,8 +123,10 @@ export function AppShell({
     router.push(qs ? `${pathname}?${qs}` : pathname);
   };
 
+  const canSwitchCompany = canViewAllCompanies(profile.role);
+
   const buildHref = (href: string) => {
-    if (profile.role !== "super_admin" || selectedCompanyId === "all") return href;
+    if (!canSwitchCompany || selectedCompanyId === "all") return href;
     return `${href}?companyId=${encodeURIComponent(selectedCompanyId)}`;
   };
 
@@ -271,7 +274,7 @@ export function AppShell({
                 </span>
               </div>
 
-              {profile.role === "super_admin" && companies.length > 0 && (
+              {canSwitchCompany && companies.length > 0 && (
                 <div className="hidden items-center gap-2 sm:flex">
                   <Building2 className="h-4 w-4 shrink-0 text-indigo-500" />
                   <select
@@ -290,7 +293,7 @@ export function AppShell({
                 </div>
               )}
 
-              {profile.role !== "super_admin" && company && (
+              {!canSwitchCompany && company && (
                 <div className="hidden items-center gap-2 lg:flex">
                   <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-600 dark:text-indigo-300">
                     {company.name} · {company.timezone}
@@ -300,7 +303,7 @@ export function AppShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              {profile.role === "super_admin" && companies.length > 0 && (
+              {canSwitchCompany && companies.length > 0 && (
                 <select
                   aria-label="Mobile company switcher"
                   value={selectedCompanyId}

@@ -1,4 +1,4 @@
-export type UserRole = "super_admin" | "company_admin" | "employee";
+export type UserRole = "super_admin" | "company_admin" | "manager" | "supervisor" | "employee";
 export type EmployeeStatus = "active" | "inactive" | "suspended";
 export type AttendanceStatus =
   | "present"

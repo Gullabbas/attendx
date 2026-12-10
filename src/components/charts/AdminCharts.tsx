@@ -115,3 +115,33 @@ export function BreakdownBarChart({ data }: { data: GroupBreakdownPoint[] }) {
     </div>
   );
 }
+
+export interface EmployeeDailyPoint {
+  date: string;
+  hours: number;
+  status: string;
+}
+
+export function EmployeeMonthlyChart({ data }: { data: EmployeeDailyPoint[] }) {
+  return (
+    <div className="h-52 w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+          <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="#94a3b8" />
+          <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: "rgba(15, 23, 42, 0.9)",
+              borderColor: "rgba(148, 163, 184, 0.25)",
+              borderRadius: "12px",
+              color: "#f8fafc",
+              fontSize: "12px",
+            }}
+          />
+          <Bar dataKey="hours" name="Hours Worked" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

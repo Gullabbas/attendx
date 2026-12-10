@@ -11,7 +11,7 @@ export default async function AdminLiveMapPage({
 }: {
   searchParams: Promise<{ companyId?: string }>;
 }) {
-  const ctx = await requirePageAuth({ requiredRole: "admin" });
+  const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin/live-map" });
   const sp = await searchParams;
   const companyId = resolveEffectiveCompanyId(ctx, sp.companyId);
 

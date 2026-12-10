@@ -8,7 +8,7 @@ export default async function AdminLeavesPage({
 }: {
   searchParams: Promise<{ companyId?: string }>;
 }) {
-  const ctx = await requirePageAuth({ requiredRole: "admin" });
+  const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin/leaves" });
   const sp = await searchParams;
   const companyId = resolveEffectiveCompanyId(ctx, sp.companyId);
 

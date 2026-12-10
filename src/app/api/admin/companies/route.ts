@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireApiAdmin, writeAuditLog } from "@/lib/auth/session";
+import { requireApiAdmin, requireApiRoles, writeAuditLog } from "@/lib/auth/session";
 import { companySchema } from "@/lib/validation/schemas";
 import { slugify } from "@/lib/utils";
 
 export async function GET() {
-  const auth = await requireApiAdmin();
+  const auth = await requireApiRoles(["super_admin", "company_admin", "manager"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   const admin = createAdminClient();

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -24,8 +24,9 @@ import {
 } from "@/components/charts/AdminCharts";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/providers/ToastProvider";
+import { canCorrectAttendanceOrLeaves } from "@/lib/auth/roles";
 import { formatDistance, formatTimeInZone } from "@/lib/utils";
-import type { AttendanceStatus } from "@/types/database";
+import type { AttendanceStatus, UserRole } from "@/types/database";
 
 export interface OverviewFeedItem {
   id: string;
@@ -54,10 +55,13 @@ export interface SuspiciousAttemptItem {
 }
 
 export function AdminOverviewClient({
+  userRole,
+  assignedCompanyName,
   selectedCompanyId,
   totals,
   attendanceRate,
-  trendData,
+  trendData7d,
+  trendData30d,
   companyBreakdown,
   departmentBreakdown,
   liveFeed,
@@ -65,6 +69,8 @@ export function AdminOverviewClient({
   absentees,
   suspiciousAttempts,
 }: {
+  userRole: UserRole;
+  assignedCompanyName: string | null;
   selectedCompanyId: string | null;
   totals: {
     totalEmployees: number;
@@ -74,7 +80,8 @@ export function AdminOverviewClient({
     onLeave: number;
   };
   attendanceRate: number;
-  trendData: DailyTrendPoint[];
+  trendData7d: DailyTrendPoint[];
+  trendData30d: DailyTrendPoint[];
   companyBreakdown: GroupBreakdownPoint[];
   departmentBreakdown: GroupBreakdownPoint[];
   liveFeed: OverviewFeedItem[];
@@ -84,10 +91,14 @@ export function AdminOverviewClient({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const isSupervisor = userRole === "supervisor";
+  const canRunEod = canCorrectAttendanceOrLeaves(userRole);
+
+  const [trendRange, setTrendRange] = useState<"7d" | "30d">(isSupervisor ? "30d" : "7d");
   const [runningEod, setRunningEod] = useState(false);
   const [realtimeActive, setRealtimeActive] = useState(false);
+  const refreshTimerRef = useRef<number | null>(null);
 
-  // Supabase Realtime subscription for instant live dashboard updates
   useEffect(() => {
     let supabase: ReturnType<typeof createClient> | null = null;
     try {
@@ -96,27 +107,32 @@ export function AdminOverviewClient({
       return;
     }
 
+    const scheduleRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = window.setTimeout(() => {
+        router.refresh();
+      }, 1500);
+    };
+
     const channel = supabase
       .channel("admin-live-attendance")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "attendance_records" },
-        () => {
-          router.refresh();
-        }
+        scheduleRefresh
       )
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "attendance_attempts" },
-        () => {
-          router.refresh();
-        }
+        scheduleRefresh
       )
       .subscribe((status: string) => {
         setRealtimeActive(status === "SUBSCRIBED");
       });
 
     return () => {
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
       supabase?.removeChannel(channel);
     };
   }, [router]);
@@ -147,31 +163,41 @@ export function AdminOverviewClient({
     }
   };
 
+  const activeTrend = trendRange === "30d" ? trendData30d : trendData7d;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight">Operations Overview</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              {isSupervisor && assignedCompanyName
+                ? `${assignedCompanyName} — Monthly Overview`
+                : "Operations Overview"}
+            </h1>
             <Badge tone={realtimeActive ? "success" : "info"}>
               <Activity className="h-3 w-3" />
               {realtimeActive ? "Realtime Live" : "Synced"}
             </Badge>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Today&apos;s attendance metrics, live geofenced punches, and anti-spoofing alerts
+            {isSupervisor
+              ? "Assigned company monthly attendance trends and employee activity"
+              : "Today's attendance metrics, live geofenced punches, and monthly trends"}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => router.refresh()}>
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
           </Button>
-          <Button size="sm" onClick={handleRunEod} disabled={runningEod}>
-            <Play className="h-3.5 w-3.5" />
-            {runningEod ? "Processing..." : "Run EOD Sync"}
-          </Button>
+          {canRunEod && (
+            <Button size="sm" onClick={handleRunEod} disabled={runningEod}>
+              <Play className="h-3.5 w-3.5" />
+              {runningEod ? "Processing..." : "Run EOD Sync"}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -188,7 +214,7 @@ export function AdminOverviewClient({
           </GlassCard>
         </Motion3DCard>
 
-        <Motion3DCard delay={0.06}>
+        <Motion3DCard delay={0.04}>
           <GlassCard interactive className="p-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Late</span>
@@ -199,7 +225,7 @@ export function AdminOverviewClient({
           </GlassCard>
         </Motion3DCard>
 
-        <Motion3DCard delay={0.1}>
+        <Motion3DCard delay={0.06}>
           <GlassCard interactive className="p-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Absent</span>
@@ -210,7 +236,7 @@ export function AdminOverviewClient({
           </GlassCard>
         </Motion3DCard>
 
-        <Motion3DCard delay={0.14}>
+        <Motion3DCard delay={0.08}>
           <GlassCard interactive className="p-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>On Leave</span>
@@ -221,7 +247,7 @@ export function AdminOverviewClient({
           </GlassCard>
         </Motion3DCard>
 
-        <Motion3DCard delay={0.18} className="col-span-2 sm:col-span-2 xl:col-span-1">
+        <Motion3DCard delay={0.1} className="col-span-2 sm:col-span-2 xl:col-span-1">
           <GlassCard interactive className="p-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Attendance Rate</span>
@@ -234,25 +260,50 @@ export function AdminOverviewClient({
       </div>
 
       {/* Charts */}
-      <MotionFadeIn delay={0.12} className="grid gap-6 lg:grid-cols-12">
+      <MotionFadeIn delay={0.08} className="grid gap-6 lg:grid-cols-12">
         <GlassCard interactive className="min-w-0 lg:col-span-7">
-          <h2 className="mb-3 text-sm font-bold">7-Day Attendance Trend</h2>
-          <AttendanceTrendChart data={trendData} />
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold">
+              {trendRange === "30d" ? "30-Day Monthly Attendance Graph" : "7-Day Attendance Trend"}
+            </h2>
+            <div className="flex gap-1.5">
+              <Button
+                size="sm"
+                variant={trendRange === "7d" ? "primary" : "secondary"}
+                onClick={() => setTrendRange("7d")}
+              >
+                7 Days
+              </Button>
+              <Button
+                size="sm"
+                variant={trendRange === "30d" ? "primary" : "secondary"}
+                onClick={() => setTrendRange("30d")}
+              >
+                30 Days (Monthly)
+              </Button>
+            </div>
+          </div>
+          <AttendanceTrendChart data={activeTrend} />
         </GlassCard>
+
         <GlassCard interactive className="min-w-0 lg:col-span-5">
-          <h2 className="mb-3 text-sm font-bold">By Company</h2>
-          <BreakdownBarChart data={companyBreakdown} />
+          <h2 className="mb-3 text-sm font-bold">
+            {isSupervisor ? "Department Breakdown (30 Days)" : "By Company (30 Days)"}
+          </h2>
+          <BreakdownBarChart data={isSupervisor ? departmentBreakdown : companyBreakdown} />
         </GlassCard>
       </MotionFadeIn>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <GlassCard className="lg:col-span-6">
-          <h2 className="mb-3 text-sm font-bold">By Department (Last 7 Days)</h2>
-          <BreakdownBarChart data={departmentBreakdown} />
-        </GlassCard>
+        {!isSupervisor && (
+          <GlassCard className="min-w-0 lg:col-span-6">
+            <h2 className="mb-3 text-sm font-bold">By Department (Last 30 Days)</h2>
+            <BreakdownBarChart data={departmentBreakdown} />
+          </GlassCard>
+        )}
 
         {/* Live Check-In Feed */}
-        <GlassCard className="lg:col-span-6">
+        <GlassCard className={`min-w-0 ${isSupervisor ? "lg:col-span-12" : "lg:col-span-6"}`}>
           <h2 className="mb-3 text-sm font-bold">Live Check-In Feed (Today)</h2>
           {liveFeed.length === 0 ? (
             <p className="py-8 text-center text-xs text-slate-500">No check-ins recorded yet today.</p>
@@ -283,12 +334,11 @@ export function AdminOverviewClient({
       </div>
 
       {/* Bottom Operational Panels */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Top Late Comers */}
+      <div className={`grid gap-6 ${isSupervisor ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
         <GlassCard>
-          <h2 className="mb-3 text-sm font-bold">Top Late-Comers (7 Days)</h2>
+          <h2 className="mb-3 text-sm font-bold">Top Late-Comers (30 Days)</h2>
           {topLateComers.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">No late arrivals in the past 7 days.</p>
+            <p className="py-6 text-center text-xs text-slate-500">No late arrivals in the past 30 days.</p>
           ) : (
             <div className="space-y-2.5">
               {topLateComers.map((item, idx) => (
@@ -309,7 +359,6 @@ export function AdminOverviewClient({
           )}
         </GlassCard>
 
-        {/* Absentees Today */}
         <GlassCard>
           <h2 className="mb-3 text-sm font-bold">Not Checked In Today</h2>
           {absentees.length === 0 ? (
@@ -334,46 +383,47 @@ export function AdminOverviewClient({
           )}
         </GlassCard>
 
-        {/* Suspicious Activity */}
-        <GlassCard>
-          <div className="mb-3 flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-rose-500" />
-            <h2 className="text-sm font-bold">Suspicious Activity</h2>
-          </div>
-          {suspiciousAttempts.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">No suspicious punch attempts flagged.</p>
-          ) : (
-            <div className="max-h-60 space-y-2.5 overflow-y-auto pr-1">
-              {suspiciousAttempts.map((s) => (
-                <div
-                  key={s.id}
-                  className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold">{s.userName}</span>
-                    <Badge tone="danger">
-                      <AlertOctagon className="h-3 w-3" />
-                      {s.punchType.replace("_", " ")}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                    {s.failureReason || "Flagged for anomaly"}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {s.flags.map((f) => (
-                      <span
-                        key={f}
-                        className="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-600 dark:text-rose-300"
-                      >
-                        {f}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
+        {!isSupervisor && (
+          <GlassCard>
+            <div className="mb-3 flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-rose-500" />
+              <h2 className="text-sm font-bold">Suspicious Activity</h2>
             </div>
-          )}
-        </GlassCard>
+            {suspiciousAttempts.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">No suspicious punch attempts flagged.</p>
+            ) : (
+              <div className="max-h-60 space-y-2.5 overflow-y-auto pr-1">
+                {suspiciousAttempts.map((s) => (
+                  <div
+                    key={s.id}
+                    className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold">{s.userName}</span>
+                      <Badge tone="danger">
+                        <AlertOctagon className="h-3 w-3" />
+                        {s.punchType.replace("_", " ")}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                      {s.failureReason || "Flagged for anomaly"}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {s.flags.map((f) => (
+                        <span
+                          key={f}
+                          className="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-600 dark:text-rose-300"
+                        >
+                          {f}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </GlassCard>
+        )}
       </div>
     </div>
   );

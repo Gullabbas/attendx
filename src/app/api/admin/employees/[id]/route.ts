@@ -1,19 +1,30 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { assertAdminCompanyScope, requireApiAdmin, writeAuditLog } from "@/lib/auth/session";
+import {
+  assertAdminCompanyScope,
+  requireApiEmployeeManager,
+  writeAuditLog,
+} from "@/lib/auth/session";
 import { updateEmployeeSchema } from "@/lib/validation/schemas";
 
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAdmin();
+  const auth = await requireApiEmployeeManager();
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
 
   const admin = createAdminClient();
   const { data: target } = await admin.from("profiles").select("*").eq("id", id).single();
   if (!target) return NextResponse.json({ error: "Employee not found." }, { status: 404 });
+
+  if (auth.ctx.profile.role === "manager" && target.role !== "employee") {
+    return NextResponse.json(
+      { error: "Managers can only edit employee accounts." },
+      { status: 403 }
+    );
+  }
 
   const scopeErr = assertAdminCompanyScope(auth.ctx, target.company_id);
   if (scopeErr) return scopeErr;
@@ -32,7 +43,10 @@ export async function PATCH(
   if (input.full_name !== undefined) profileUpdates.full_name = input.full_name;
   if (input.employee_code !== undefined) profileUpdates.employee_code = input.employee_code;
   if (input.status !== undefined) profileUpdates.status = input.status;
-  if (input.company_id !== undefined && auth.ctx.profile.role === "super_admin") {
+  if (
+    input.company_id !== undefined &&
+    (auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "manager")
+  ) {
     profileUpdates.company_id = input.company_id;
   }
 
@@ -56,7 +70,10 @@ export async function PATCH(
   if (input.office_id !== undefined) detailUpdates.office_id = input.office_id;
   if (input.phone !== undefined) detailUpdates.phone = input.phone;
   if (input.joining_date !== undefined) detailUpdates.joining_date = input.joining_date;
-  if (input.company_id !== undefined && auth.ctx.profile.role === "super_admin") {
+  if (
+    input.company_id !== undefined &&
+    (auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "manager")
+  ) {
     detailUpdates.company_id = input.company_id;
   }
 
@@ -85,7 +102,7 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAdmin();
+  const auth = await requireApiEmployeeManager();
   if (auth.errorResponse) return auth.errorResponse;
   const { id } = await context.params;
 
@@ -96,6 +113,13 @@ export async function DELETE(
   const admin = createAdminClient();
   const { data: target } = await admin.from("profiles").select("*").eq("id", id).single();
   if (!target) return NextResponse.json({ error: "Employee not found." }, { status: 404 });
+
+  if (auth.ctx.profile.role === "manager" && target.role !== "employee") {
+    return NextResponse.json(
+      { error: "Managers can only delete employee accounts." },
+      { status: 403 }
+    );
+  }
 
   const scopeErr = assertAdminCompanyScope(auth.ctx, target.company_id);
   if (scopeErr) return scopeErr;

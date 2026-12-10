@@ -1,0 +1,88 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireApiRoles, writeAuditLog } from "@/lib/auth/session";
+import { createTeamMemberSchema } from "@/lib/validation/schemas";
+
+export async function GET() {
+  const auth = await requireApiRoles(["super_admin"]);
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("profiles")
+    .select("id, role, company_id, full_name, email, status, must_change_password, created_at, company:companies(id, name)")
+    .in("role", ["super_admin", "company_admin", "manager", "supervisor"])
+    .order("created_at", { ascending: true });
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ members: data || [] });
+}
+
+export async function POST(request: NextRequest) {
+  const auth = await requireApiRoles(["super_admin"]);
+  if (auth.errorResponse) return auth.errorResponse;
+
+  try {
+    const body = await request.json();
+    const parsed = createTeamMemberSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid team member data." },
+        { status: 400 }
+      );
+    }
+
+    const input = parsed.data;
+    const email = input.email.toLowerCase();
+    const assignedCompanyId = input.role === "supervisor" ? input.company_id || null : null;
+
+    const admin = createAdminClient();
+    const { data: createdAuth, error: authErr } = await admin.auth.admin.createUser({
+      email,
+      password: input.temporary_password,
+      email_confirm: true,
+      user_metadata: { full_name: input.full_name },
+    });
+
+    if (authErr || !createdAuth.user) {
+      return NextResponse.json(
+        { error: authErr?.message || "Failed to create team account." },
+        { status: 400 }
+      );
+    }
+
+    const userId = createdAuth.user.id;
+    const { data: profile, error: profErr } = await admin
+      .from("profiles")
+      .insert({
+        id: userId,
+        role: input.role,
+        company_id: assignedCompanyId,
+        full_name: input.full_name,
+        email,
+        status: "active",
+        must_change_password: false,
+      })
+      .select("*, company:companies(id, name)")
+      .single();
+
+    if (profErr) {
+      await admin.auth.admin.deleteUser(userId);
+      return NextResponse.json({ error: profErr.message }, { status: 400 });
+    }
+
+    await writeAuditLog({
+      companyId: assignedCompanyId,
+      actorId: auth.ctx.userId,
+      action: "team_member_created",
+      entityType: "profile",
+      entityId: userId,
+      details: { email, role: input.role, company_id: assignedCompanyId },
+    });
+
+    return NextResponse.json({ member: profile }, { status: 201 });
+  } catch (err) {
+    console.error("Create team member error:", err);
+    return NextResponse.json({ error: "Internal server error." }, { status: 500 });
+  }
+}

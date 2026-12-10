@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
+import { isPortalRole } from "@/lib/auth/roles";
 import { loginSchema } from "@/lib/validation/schemas";
+import type { UserRole } from "@/types/database";
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
@@ -134,10 +136,10 @@ export async function POST(request: NextRequest) {
         .eq("id", data.user.id);
     }
 
-    const isAdmin = profile.role === "super_admin" || profile.role === "company_admin";
+    const portalUser = isPortalRole(profile.role as UserRole);
     const redirectTo = profile.must_change_password
       ? "/change-password"
-      : isAdmin
+      : portalUser
         ? "/admin"
         : "/employee";
 

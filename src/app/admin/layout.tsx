@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getScopedCompanies } from "@/lib/admin/queries";
+import { canAccessAdminPath, ROLE_META } from "@/lib/auth/roles";
 import { AppShell, type NavItem } from "@/components/layout/AppShell";
 import type { Company } from "@/types/database";
 
@@ -17,28 +18,36 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/holidays", label: "Holidays", icon: "holidays" },
   { href: "/admin/reports", label: "Reports", icon: "reports", mobilePriority: true },
   { href: "/admin/notifications", label: "Alerts & Audit", icon: "notifications" },
-  { href: "/admin/settings", label: "Settings", icon: "settings" },
+  { href: "/admin/settings", label: "Settings", icon: "settings", mobilePriority: true },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requirePageAuth({ requiredRole: "admin" });
-  const companies = await getScopedCompanies(ctx);
-
   const admin = createAdminClient();
-  const { count: unreadCount } = await admin
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("is_read", false);
+
+  const [companies, unreadRes] = await Promise.all([
+    getScopedCompanies(ctx),
+    ctx.profile.role === "super_admin" || ctx.profile.role === "company_admin"
+      ? admin
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("is_read", false)
+      : Promise.resolve({ count: 0 }),
+  ]);
+
+  const visibleNav = ADMIN_NAV.filter((item) =>
+    canAccessAdminPath(ctx.profile.role, item.href)
+  );
 
   return (
-    <Suspense fallback={<div className="p-8 text-sm">Loading admin console...</div>}>
+    <Suspense fallback={<div className="p-8 text-sm">Loading workspace...</div>}>
       <AppShell
         profile={ctx.profile}
         company={ctx.company}
         companies={companies as Company[]}
-        navItems={ADMIN_NAV}
-        roleLabel={ctx.profile.role === "super_admin" ? "Super Admin" : "Company Admin"}
-        unreadNotifications={unreadCount ?? 0}
+        navItems={visibleNav}
+        roleLabel={ROLE_META[ctx.profile.role]?.shortLabel || "Admin"}
+        unreadNotifications={unreadRes.count ?? 0}
       >
         {children}
       </AppShell>

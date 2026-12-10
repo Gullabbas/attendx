@@ -154,3 +154,42 @@ export const holidaySchema = z.object({
   holiday_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   is_recurring: z.boolean().optional().default(false),
 });
+
+export const updateAdminAccountSchema = z
+  .object({
+    full_name: z.string().trim().min(2).max(120).optional(),
+    email: z.string().trim().email("Please enter a valid email address.").optional(),
+    new_password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .regex(/[A-Z]/, "Include at least one uppercase letter.")
+      .regex(/[0-9]/, "Include at least one number.")
+      .optional()
+      .or(z.literal("")),
+  })
+  .refine(
+    (d) => Boolean(d.full_name || d.email || (d.new_password && d.new_password.length > 0)),
+    { message: "Provide at least one field to update." }
+  );
+
+export const createTeamMemberSchema = z
+  .object({
+    full_name: z.string().trim().min(2).max(120),
+    email: z.string().trim().email(),
+    temporary_password: z.string().min(8, "Password must be at least 8 characters."),
+    role: z.enum(["super_admin", "manager", "supervisor"]),
+    company_id: z.string().uuid().optional().nullable(),
+  })
+  .refine((d) => d.role !== "supervisor" || Boolean(d.company_id), {
+    message: "Please select an assigned company for the Supervisor.",
+    path: ["company_id"],
+  });
+
+export const updateTeamMemberSchema = z.object({
+  full_name: z.string().trim().min(2).max(120).optional(),
+  email: z.string().trim().email().optional(),
+  role: z.enum(["super_admin", "manager", "supervisor"]).optional(),
+  company_id: z.string().uuid().optional().nullable(),
+  status: z.enum(["active", "inactive", "suspended"]).optional(),
+  reset_password: z.string().min(8).optional().or(z.literal("")),
+});

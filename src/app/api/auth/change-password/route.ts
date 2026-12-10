@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApiAuth, writeAuditLog } from "@/lib/auth/session";
+import { isPortalRole } from "@/lib/auth/roles";
 import { changePasswordSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: NextRequest) {
@@ -41,12 +42,11 @@ export async function POST(request: NextRequest) {
       entityId: auth.ctx.userId,
     });
 
-    const isAdmin =
-      auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "company_admin";
+    const portalUser = isPortalRole(auth.ctx.profile.role);
 
     return NextResponse.json({
       success: true,
-      redirectTo: isAdmin ? "/admin" : "/employee",
+      redirectTo: portalUser ? "/admin" : "/employee",
     });
   } catch (err) {
     console.error("Change password error:", err);

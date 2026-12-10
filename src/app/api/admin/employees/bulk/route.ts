@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { assertAdminCompanyScope, requireApiAdmin, writeAuditLog } from "@/lib/auth/session";
+import {
+  assertAdminCompanyScope,
+  requireApiEmployeeManager,
+  writeAuditLog,
+} from "@/lib/auth/session";
 import { createEmployeeSchema } from "@/lib/validation/schemas";
 
 const bulkSchema = z.object({
@@ -15,7 +19,7 @@ const bulkSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const auth = await requireApiAdmin();
+  const auth = await requireApiEmployeeManager();
   if (auth.errorResponse) return auth.errorResponse;
 
   const body = await request.json();

@@ -5,7 +5,15 @@ import {
   manualCorrectionSchema,
   markAttendanceSchema,
   changePasswordSchema,
+  createTeamMemberSchema,
+  updateAdminAccountSchema,
 } from "@/lib/validation/schemas";
+import {
+  canAccessAdminPath,
+  canManageEmployees,
+  canManageTeamRoles,
+  canViewAllCompanies,
+} from "@/lib/auth/roles";
 
 describe("RLS SQL Migrations & Zod Validation", () => {
   const migrationsDir = path.resolve(process.cwd(), "supabase/migrations");
@@ -68,6 +76,44 @@ describe("RLS SQL Migrations & Zod Validation", () => {
       changePasswordSchema.safeParse({
         newPassword: "StrongPassword1",
         confirmPassword: "StrongPassword1",
+      }).success
+    ).toBe(true);
+  });
+
+  it("enforces Admin, Manager, Supervisor, and Employee role permissions", () => {
+    expect(canViewAllCompanies("super_admin")).toBe(true);
+    expect(canViewAllCompanies("manager")).toBe(true);
+    expect(canViewAllCompanies("supervisor")).toBe(false);
+
+    expect(canManageEmployees("super_admin")).toBe(true);
+    expect(canManageEmployees("manager")).toBe(true);
+    expect(canManageEmployees("supervisor")).toBe(false);
+
+    expect(canManageTeamRoles("super_admin")).toBe(true);
+    expect(canManageTeamRoles("manager")).toBe(false);
+    expect(canManageTeamRoles("supervisor")).toBe(false);
+
+    expect(canAccessAdminPath("manager", "/admin/employees")).toBe(true);
+    expect(canAccessAdminPath("manager", "/admin/companies")).toBe(false);
+    expect(canAccessAdminPath("supervisor", "/admin")).toBe(true);
+    expect(canAccessAdminPath("supervisor", "/admin/employees")).toBe(true);
+    expect(canAccessAdminPath("supervisor", "/admin/leaves")).toBe(false);
+    expect(canAccessAdminPath("employee", "/admin")).toBe(false);
+
+    expect(
+      createTeamMemberSchema.safeParse({
+        full_name: "Supervisor One",
+        email: "sup@aaa.pk",
+        temporary_password: "Password123",
+        role: "supervisor",
+        company_id: null,
+      }).success
+    ).toBe(false);
+
+    expect(
+      updateAdminAccountSchema.safeParse({
+        email: "newadmin@attendx.app",
+        new_password: "NewPassword1",
       }).success
     ).toBe(true);
   });

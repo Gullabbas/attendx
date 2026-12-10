@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
+import { canAccessAdminPath, isPortalRole } from "@/lib/auth/roles";
+import type { UserRole } from "@/types/database";
 
 const DEFAULT_IDLE_MINUTES = 60;
 const IDLE_COOKIE = "ax_last_active";
@@ -9,7 +11,6 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const { url, anonKey, isConfigured } = getSupabasePublicConfig();
 
-  // Allow public assets, health check, manifest, and auth API endpoints without redirect loops
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/icons") ||
@@ -46,20 +47,27 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Fast local JWT verification via getClaims() avoids an extra Auth HTTP round-trip on every click
+  let userId: string | null = null;
+  try {
+    const { data: claimsData } = await supabase.auth.getClaims();
+    userId = (claimsData?.claims?.sub as string | undefined) || null;
+  } catch {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id || null;
+  }
 
   const isPublicPage = pathname === "/login";
   const isApiRoute = pathname.startsWith("/api/");
 
-  if (!user) {
+  if (!userId) {
     if (isApiRoute) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     if (!isPublicPage) {
-      const loginUrl = new URL("/login", request.url);
-      return NextResponse.redirect(loginUrl);
+      return NextResponse.redirect(new URL("/login", request.url));
     }
     return response;
   }
@@ -86,44 +94,46 @@ export async function proxy(request: NextRequest) {
     secure: process.env.NODE_ENV === "production",
   });
 
-  // Fetch profile for role & forced password check
+  // API routes enforce their own role/status checks in handlers; skip duplicate profile query here for speed
+  if (isApiRoute) {
+    return response;
+  }
+
   const { data: profile } = await supabase
     .from("profiles")
     .select("role, status, must_change_password")
-    .eq("id", user.id)
+    .eq("id", userId)
     .single();
 
   if (!profile || profile.status !== "active") {
     await supabase.auth.signOut();
-    if (isApiRoute) {
-      return NextResponse.json({ error: "Account is inactive." }, { status: 403 });
-    }
     return NextResponse.redirect(new URL("/login?error=account_inactive", request.url));
   }
 
-  const isAdmin = profile.role === "super_admin" || profile.role === "company_admin";
+  const role = profile.role as UserRole;
+  const portalUser = isPortalRole(role);
 
-  // Force password change on first login
   if (profile.must_change_password) {
-    if (pathname !== "/change-password" && !isApiRoute) {
+    if (pathname !== "/change-password") {
       return NextResponse.redirect(new URL("/change-password", request.url));
     }
     return response;
   }
 
-  // Redirect already authenticated users away from /login or /
   if (pathname === "/login" || pathname === "/") {
-    return NextResponse.redirect(new URL(isAdmin ? "/admin" : "/employee", request.url));
+    return NextResponse.redirect(new URL(portalUser ? "/admin" : "/employee", request.url));
   }
 
-  // Enforce strict role separation on routes and APIs
-  if (pathname.startsWith("/admin") && !isAdmin) {
-    return NextResponse.redirect(new URL("/employee", request.url));
+  if (pathname.startsWith("/admin")) {
+    if (!portalUser) {
+      return NextResponse.redirect(new URL("/employee", request.url));
+    }
+    if (!canAccessAdminPath(role, pathname)) {
+      return NextResponse.redirect(new URL("/admin", request.url));
+    }
   }
-  if (pathname.startsWith("/api/admin") && !isAdmin) {
-    return NextResponse.json({ error: "Forbidden: Admin access required." }, { status: 403 });
-  }
-  if (pathname.startsWith("/employee") && isAdmin) {
+
+  if (pathname.startsWith("/employee") && portalUser) {
     return NextResponse.redirect(new URL("/admin", request.url));
   }
 

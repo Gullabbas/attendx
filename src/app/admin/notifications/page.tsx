@@ -9,7 +9,7 @@ export default async function AdminNotificationsPage({
 }: {
   searchParams: Promise<{ companyId?: string }>;
 }) {
-  const ctx = await requirePageAuth({ requiredRole: "admin" });
+  const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin/notifications" });
   const sp = await searchParams;
   const companyId = resolveEffectiveCompanyId(ctx, sp.companyId);
 

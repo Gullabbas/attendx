@@ -1,10 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { assertAdminCompanyScope, requireApiAdmin, writeAuditLog } from "@/lib/auth/session";
+import {
+  assertAdminCompanyScope,
+  requireApiEmployeeManager,
+  requireApiRoles,
+  writeAuditLog,
+} from "@/lib/auth/session";
 import { createEmployeeSchema } from "@/lib/validation/schemas";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireApiAdmin();
+  const auth = await requireApiRoles(["super_admin", "company_admin", "manager", "supervisor"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   const companyId = request.nextUrl.searchParams.get("companyId");
@@ -13,10 +18,13 @@ export async function GET(request: NextRequest) {
   let query = admin
     .from("profiles")
     .select("*, employee_details(*), company:companies(id, name, logo_url, timezone)")
-    .neq("role", "super_admin")
+    .eq("role", "employee")
     .order("created_at", { ascending: false });
 
-  if (auth.ctx.profile.role === "company_admin" && auth.ctx.profile.company_id) {
+  if (
+    (auth.ctx.profile.role === "company_admin" || auth.ctx.profile.role === "supervisor") &&
+    auth.ctx.profile.company_id
+  ) {
     query = query.eq("company_id", auth.ctx.profile.company_id);
   } else if (companyId && companyId !== "all") {
     query = query.eq("company_id", companyId);
@@ -28,7 +36,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireApiAdmin();
+  const auth = await requireApiEmployeeManager();
   if (auth.errorResponse) return auth.errorResponse;
 
   try {
@@ -45,9 +53,9 @@ export async function POST(request: NextRequest) {
     const scopeErr = assertAdminCompanyScope(auth.ctx, input.company_id);
     if (scopeErr) return scopeErr;
 
-    if (auth.ctx.profile.role === "company_admin" && input.role !== "employee") {
+    if (auth.ctx.profile.role !== "super_admin" && input.role !== "employee") {
       return NextResponse.json(
-        { error: "Company admins can only create employee accounts." },
+        { error: "Only Super Admins can create non-employee accounts." },
         { status: 403 }
       );
     }

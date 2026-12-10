@@ -1,8 +1,14 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { Company, Profile } from "@/types/database";
+import {
+  canAccessAdminPath,
+  canManageEmployees,
+  isPortalRole,
+} from "@/lib/auth/roles";
+import type { Company, Profile, UserRole } from "@/types/database";
 
 export interface AuthContext {
   userId: string;
@@ -10,7 +16,11 @@ export interface AuthContext {
   company: Company | null;
 }
 
-export async function getAuthContext(): Promise<AuthContext | null> {
+/**
+ * Cached per-request via React cache() so layout.tsx + page.tsx share ONE
+ * Supabase auth & profile lookup per navigation.
+ */
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   try {
     const supabase = await createClient();
     const {
@@ -20,37 +30,33 @@ export async function getAuthContext(): Promise<AuthContext | null> {
 
     if (error || !user) return null;
 
-    const { data: profile, error: profileError } = await supabase
+    const { data: profileRow, error: profileError } = await supabase
       .from("profiles")
-      .select("*")
+      .select("*, company:companies(*)")
       .eq("id", user.id)
       .single();
 
-    if (profileError || !profile) return null;
+    if (profileError || !profileRow) return null;
 
-    let company: Company | null = null;
-    if (profile.company_id) {
-      const { data: companyData } = await supabase
-        .from("companies")
-        .select("*")
-        .eq("id", profile.company_id)
-        .single();
-      company = companyData ?? null;
-    }
+    const rawCompany = (profileRow as Profile & { company?: Company | Company[] | null }).company;
+    const company = Array.isArray(rawCompany) ? rawCompany[0] || null : rawCompany || null;
+    const profileObj = { ...(profileRow as Record<string, unknown>) };
+    delete profileObj.company;
 
     return {
       userId: user.id,
-      profile: profile as Profile,
+      profile: profileObj as unknown as Profile,
       company,
     };
   } catch {
     return null;
   }
-}
+});
 
 export async function requirePageAuth(options?: {
   allowPasswordChangePending?: boolean;
   requiredRole?: "admin" | "employee";
+  adminPath?: string;
 }): Promise<AuthContext> {
   const ctx = await getAuthContext();
   if (!ctx) {
@@ -65,13 +71,16 @@ export async function requirePageAuth(options?: {
     redirect("/change-password");
   }
 
-  const isAdmin = ctx.profile.role === "super_admin" || ctx.profile.role === "company_admin";
+  const portalUser = isPortalRole(ctx.profile.role);
 
-  if (options?.requiredRole === "admin" && !isAdmin) {
-    redirect("/employee");
+  if (options?.requiredRole === "admin") {
+    if (!portalUser) redirect("/employee");
+    if (options.adminPath && !canAccessAdminPath(ctx.profile.role, options.adminPath)) {
+      redirect("/admin");
+    }
   }
 
-  if (options?.requiredRole === "employee" && isAdmin) {
+  if (options?.requiredRole === "employee" && portalUser) {
     redirect("/admin");
   }
 
@@ -98,32 +107,53 @@ export async function requireApiAuth(): Promise<
   return { ctx };
 }
 
-export async function requireApiAdmin(): Promise<
+export async function requireApiRoles(allowedRoles: UserRole[]): Promise<
   { ctx: AuthContext; errorResponse?: never } | { ctx?: never; errorResponse: NextResponse }
 > {
   const res = await requireApiAuth();
   if (res.errorResponse) return res;
 
-  const { ctx } = res;
-  if (ctx.profile.role !== "super_admin" && ctx.profile.role !== "company_admin") {
+  if (!allowedRoles.includes(res.ctx.profile.role)) {
     return {
       errorResponse: NextResponse.json(
-        { error: "Forbidden: Administrator privileges required." },
+        { error: "Forbidden: Insufficient permissions for this operation." },
         { status: 403 }
       ),
     };
   }
-  return { ctx };
+  return { ctx: res.ctx };
+}
+
+export async function requireApiAdmin(): Promise<
+  { ctx: AuthContext; errorResponse?: never } | { ctx?: never; errorResponse: NextResponse }
+> {
+  return requireApiRoles(["super_admin", "company_admin"]);
+}
+
+export async function requireApiEmployeeManager(): Promise<
+  { ctx: AuthContext; errorResponse?: never } | { ctx?: never; errorResponse: NextResponse }
+> {
+  const res = await requireApiAuth();
+  if (res.errorResponse) return res;
+  if (!canManageEmployees(res.ctx.profile.role)) {
+    return {
+      errorResponse: NextResponse.json(
+        { error: "Forbidden: Only admins and managers can manage employees." },
+        { status: 403 }
+      ),
+    };
+  }
+  return { ctx: res.ctx };
 }
 
 export function assertAdminCompanyScope(
   ctx: AuthContext,
   targetCompanyId: string | null | undefined
 ): NextResponse | null {
-  if (ctx.profile.role === "super_admin") return null;
+  if (ctx.profile.role === "super_admin" || ctx.profile.role === "manager") return null;
   if (!targetCompanyId || targetCompanyId !== ctx.profile.company_id) {
     return NextResponse.json(
-      { error: "Forbidden: You can only manage your own company." },
+      { error: "Forbidden: You can only access your assigned company." },
       { status: 403 }
     );
   }

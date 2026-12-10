@@ -9,7 +9,7 @@ export default async function AdminOverviewPage({
 }: {
   searchParams: Promise<{ companyId?: string }>;
 }) {
-  const ctx = await requirePageAuth({ requiredRole: "admin" });
+  const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin" });
   const sp = await searchParams;
   const companyId = resolveEffectiveCompanyId(ctx, sp.companyId);
 
@@ -21,20 +21,24 @@ export default async function AdminOverviewPage({
     day: "2-digit",
   }).format(new Date());
 
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
-  const startDateStr = sevenDaysAgo.toISOString().slice(0, 10);
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 29);
+  const startDateStr = thirtyDaysAgo.toISOString().slice(0, 10);
 
   let empQuery = admin
     .from("profiles")
-    .select("id, full_name, company_id, status, company:companies(id, name, timezone), employee_details(department)")
+    .select(
+      "id, full_name, company_id, status, company:companies(id, name, timezone), employee_details(department)"
+    )
     .eq("role", "employee")
     .eq("status", "active");
   if (companyId) empQuery = empQuery.eq("company_id", companyId);
 
   let recQuery = admin
     .from("attendance_records")
-    .select("*, office:offices(name), company:companies(name, timezone)")
+    .select(
+      "id, user_id, company_id, work_date, check_in_at, check_in_distance_m, status, late_minutes, office:offices(name), company:companies(name, timezone)"
+    )
     .gte("work_date", startDateStr)
     .order("check_in_at", { ascending: false });
   if (companyId) recQuery = recQuery.eq("company_id", companyId);
@@ -47,13 +51,24 @@ export default async function AdminOverviewPage({
     .gte("end_date", todayStr);
   if (companyId) leaveQuery = leaveQuery.eq("company_id", companyId);
 
-  let suspQuery = admin
-    .from("attendance_attempts")
-    .select("*, profile:profiles(full_name), company:companies(name)")
-    .eq("is_suspicious", true)
-    .order("attempted_at", { ascending: false })
-    .limit(15);
-  if (companyId) suspQuery = suspQuery.eq("company_id", companyId);
+  const isSupervisor = ctx.profile.role === "supervisor";
+  let suspQuery = isSupervisor
+    ? Promise.resolve({ data: [] as never[] })
+    : admin
+        .from("attendance_attempts")
+        .select(
+          "id, punch_type, suspicious_flags, failure_reason, lat, lng, accuracy_m, distance_m, attempted_at, profile:profiles(full_name), company:companies(name)"
+        )
+        .eq("is_suspicious", true)
+        .order("attempted_at", { ascending: false })
+        .limit(15);
+
+  if (!isSupervisor && companyId) {
+    suspQuery = (suspQuery as unknown as { eq: (col: string, val: string) => typeof suspQuery }).eq(
+      "company_id",
+      companyId
+    );
+  }
 
   const [{ data: employees }, { data: records }, { data: leavesToday }, { data: suspicious }] =
     await Promise.all([empQuery, recQuery, leaveQuery, suspQuery]);
@@ -74,23 +89,27 @@ export default async function AdminOverviewPage({
   const attendanceRate =
     totalEmployees > 0 ? Math.round(((present + late) / totalEmployees) * 100) : 0;
 
-  // 7-day trend
-  const trendMap = new Map<string, { date: string; present: number; late: number; absent: number }>();
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setUTCDate(d.getUTCDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    trendMap.set(key, { date: key.slice(5), present: 0, late: 0, absent: 0 });
-  }
-  for (const r of recList) {
-    const bucket = trendMap.get(r.work_date);
-    if (!bucket) continue;
-    if (r.status === "present") bucket.present++;
-    else if (r.status === "late") bucket.late++;
-    else if (r.status === "absent") bucket.absent++;
-  }
+  const buildTrend = (days: number) => {
+    const map = new Map<string, { date: string; present: number; late: number; absent: number }>();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      map.set(key, { date: key.slice(5), present: 0, late: 0, absent: 0 });
+    }
+    for (const r of recList) {
+      const bucket = map.get(r.work_date);
+      if (!bucket) continue;
+      if (r.status === "present") bucket.present++;
+      else if (r.status === "late") bucket.late++;
+      else if (r.status === "absent") bucket.absent++;
+    }
+    return Array.from(map.values());
+  };
 
-  // Breakdown by company & department
+  const trendData7d = buildTrend(7);
+  const trendData30d = buildTrend(30);
+
   const companyMap = new Map<string, { name: string; present: number; late: number; absent: number }>();
   const deptMap = new Map<string, { name: string; present: number; late: number; absent: number }>();
 
@@ -98,7 +117,8 @@ export default async function AdminOverviewPage({
     const emp = empMap.get(r.user_id);
     const compObj = Array.isArray(r.company) ? r.company[0] : r.company;
     const compName = compObj?.name || "Company";
-    const detailsObj = emp && (Array.isArray(emp.employee_details) ? emp.employee_details[0] : emp.employee_details);
+    const detailsObj =
+      emp && (Array.isArray(emp.employee_details) ? emp.employee_details[0] : emp.employee_details);
     const deptName = detailsObj?.department || "General";
 
     const cBucket = companyMap.get(compName) || { name: compName, present: 0, late: 0, absent: 0 };
@@ -137,8 +157,10 @@ export default async function AdminOverviewPage({
       };
     });
 
-  // Top late-comers
-  const lateAgg = new Map<string, { name: string; company: string; lateMinutes: number; lateCount: number }>();
+  const lateAgg = new Map<
+    string,
+    { name: string; company: string; lateMinutes: number; lateCount: number }
+  >();
   for (const r of recList) {
     if (r.late_minutes > 0) {
       const emp = empMap.get(r.user_id);
@@ -162,7 +184,9 @@ export default async function AdminOverviewPage({
     .filter((e) => !checkedInUserIds.has(e.id) && !leaveUserIds.has(e.id))
     .map((e) => {
       const compObj = Array.isArray(e.company) ? e.company[0] : e.company;
-      const detObj = Array.isArray(e.employee_details) ? e.employee_details[0] : e.employee_details;
+      const detObj = Array.isArray(e.employee_details)
+        ? e.employee_details[0]
+        : e.employee_details;
       return {
         id: e.id,
         name: e.full_name,
@@ -171,7 +195,21 @@ export default async function AdminOverviewPage({
       };
     });
 
-  const suspiciousAttempts = (suspicious || []).map((s) => {
+  const suspiciousAttempts = (
+    (suspicious || []) as Array<{
+      id: string;
+      punch_type: string;
+      suspicious_flags: string[];
+      failure_reason: string | null;
+      lat: number | null;
+      lng: number | null;
+      accuracy_m: number | null;
+      distance_m: number | null;
+      attempted_at: string;
+      profile: { full_name: string } | { full_name: string }[] | null;
+      company: { name: string } | { name: string }[] | null;
+    }>
+  ).map((s) => {
     const profObj = Array.isArray(s.profile) ? s.profile[0] : s.profile;
     const compObj = Array.isArray(s.company) ? s.company[0] : s.company;
     return {
@@ -191,10 +229,13 @@ export default async function AdminOverviewPage({
 
   return (
     <AdminOverviewClient
+      userRole={ctx.profile.role}
+      assignedCompanyName={ctx.company?.name || null}
       selectedCompanyId={companyId}
       totals={{ totalEmployees, present, late, absent, onLeave }}
       attendanceRate={attendanceRate}
-      trendData={Array.from(trendMap.values())}
+      trendData7d={trendData7d}
+      trendData30d={trendData30d}
       companyBreakdown={Array.from(companyMap.values())}
       departmentBreakdown={Array.from(deptMap.values())}
       liveFeed={liveFeed}

@@ -31,9 +31,11 @@ export interface AttemptRow extends AttendanceAttempt {
 export function AdminAttendanceClient({
   records,
   attempts,
+  canCorrect = true,
 }: {
   records: AttendanceRecordRow[];
   attempts: AttemptRow[];
+  canCorrect?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -161,7 +163,7 @@ export function AdminAttendanceClient({
                     <th className="py-2.5 pr-4">Distance</th>
                     <th className="py-2.5 pr-4">Worked</th>
                     <th className="py-2.5 pr-4">Status</th>
-                    <th className="py-2.5 text-right">Action</th>
+                    {canCorrect && <th className="py-2.5 text-right">Action</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/70">
@@ -190,12 +192,14 @@ export function AdminAttendanceClient({
                             {r.is_manual_correction && <Badge tone="info">Edited</Badge>}
                           </div>
                         </td>
-                        <td className="py-3 text-right">
-                          <Button variant="secondary" size="sm" onClick={() => openCorrect(r)}>
-                            <Edit3 className="h-3.5 w-3.5" />
-                            Correct
-                          </Button>
-                        </td>
+                        {canCorrect && (
+                          <td className="py-3 text-right">
+                            <Button variant="secondary" size="sm" onClick={() => openCorrect(r)}>
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Correct
+                            </Button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

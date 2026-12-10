@@ -1,6 +1,7 @@
 import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveEffectiveCompanyId } from "@/lib/admin/queries";
+import { canCorrectAttendanceOrLeaves } from "@/lib/auth/roles";
 import {
   AdminAttendanceClient,
   type AttendanceRecordRow,
@@ -12,7 +13,7 @@ export default async function AdminAttendancePage({
 }: {
   searchParams: Promise<{ companyId?: string }>;
 }) {
-  const ctx = await requirePageAuth({ requiredRole: "admin" });
+  const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin/attendance" });
   const sp = await searchParams;
   const companyId = resolveEffectiveCompanyId(ctx, sp.companyId);
 
@@ -40,6 +41,7 @@ export default async function AdminAttendancePage({
     <AdminAttendanceClient
       records={(records as AttendanceRecordRow[]) || []}
       attempts={(attempts as AttemptRow[]) || []}
+      canCorrect={canCorrectAttendanceOrLeaves(ctx.profile.role)}
     />
   );
 }

@@ -1,11 +1,12 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { canViewAllCompanies } from "@/lib/auth/roles";
 import type { AuthContext } from "@/lib/auth/session";
 
 export function resolveEffectiveCompanyId(
   ctx: AuthContext,
   requestedCompanyId?: string
 ): string | null {
-  if (ctx.profile.role === "company_admin") {
+  if (!canViewAllCompanies(ctx.profile.role)) {
     return ctx.profile.company_id;
   }
   if (requestedCompanyId && requestedCompanyId !== "all") {
@@ -16,8 +17,11 @@ export function resolveEffectiveCompanyId(
 
 export async function getScopedCompanies(ctx: AuthContext) {
   const admin = createAdminClient();
-  let query = admin.from("companies").select("*").order("name", { ascending: true });
-  if (ctx.profile.role === "company_admin" && ctx.profile.company_id) {
+  let query = admin
+    .from("companies")
+    .select("id, name, slug, logo_url, address, timezone, is_active, created_at, updated_at")
+    .order("name", { ascending: true });
+  if (!canViewAllCompanies(ctx.profile.role) && ctx.profile.company_id) {
     query = query.eq("id", ctx.profile.company_id);
   }
   const { data } = await query;

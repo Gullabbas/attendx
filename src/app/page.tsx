@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getAuthContext } from "@/lib/auth/session";
+import { isPortalRole } from "@/lib/auth/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,5 @@ export default async function HomePage() {
   if (ctx.profile.must_change_password) {
     redirect("/change-password");
   }
-  const isAdmin = ctx.profile.role === "super_admin" || ctx.profile.role === "company_admin";
-  redirect(isAdmin ? "/admin" : "/employee");
+  redirect(isPortalRole(ctx.profile.role) ? "/admin" : "/employee");
 }

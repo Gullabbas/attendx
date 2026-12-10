@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminCompaniesClient, type CompanyBundle } from "@/components/admin/AdminCompaniesClient";
 
 export default async function AdminCompaniesPage() {
-  const ctx = await requirePageAuth({ requiredRole: "admin" });
+  const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin/companies" });
   const admin = createAdminClient();
 
   let query = admin
