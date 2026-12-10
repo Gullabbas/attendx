@@ -666,7 +666,7 @@ $$;
 -- 4. Schedule pg_cron job (if pg_cron extension is enabled in Supabase)
 -- Runs daily at 01:05 UTC (06:05 AM Asia/Karachi) to finalize previous day.
 -- ----------------------------------------------------------------------------
-DO $$
+DO $do$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_cron') THEN
     CREATE EXTENSION IF NOT EXISTS pg_cron;
@@ -676,10 +676,10 @@ BEGIN
     PERFORM cron.schedule(
       'attendx-daily-eod',
       '5 1 * * *',
-      $$SELECT public.process_daily_attendance_eod();$$
+      $cron$SELECT public.process_daily_attendance_eod();$cron$
     );
   END IF;
 EXCEPTION
   WHEN OTHERS THEN
     RAISE NOTICE 'pg_cron not enabled or insufficient privileges; run process_daily_attendance_eod() via Supabase Dashboard SQL/Cron or Admin EOD trigger.';
-END $$;
+END $do$;
