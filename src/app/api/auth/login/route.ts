@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getSupabasePublicConfig } from "@/lib/supabase/config";
 import { loginSchema } from "@/lib/validation/schemas";
 
 const MAX_ATTEMPTS = 5;
@@ -8,6 +9,16 @@ const LOCK_MINUTES = 15;
 
 export async function POST(request: NextRequest) {
   try {
+    if (!getSupabasePublicConfig().isConfigured) {
+      return NextResponse.json(
+        {
+          error:
+            "Supabase is not configured yet on this deployment. Add NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables and redeploy.",
+        },
+        { status: 503 }
+      );
+    }
+
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
