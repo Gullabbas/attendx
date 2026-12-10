@@ -1,0 +1,156 @@
+import { z } from "zod";
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Please enter a valid email address."),
+  password: z.string().min(6, "Password must be at least 6 characters."),
+});
+
+export const changePasswordSchema = z
+  .object({
+    newPassword: z
+      .string()
+      .min(8, "New password must be at least 8 characters.")
+      .regex(/[A-Z]/, "Include at least one uppercase letter.")
+      .regex(/[0-9]/, "Include at least one number."),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+export const companySchema = z.object({
+  name: z.string().trim().min(2, "Company name must be at least 2 characters.").max(120),
+  address: z.string().trim().max(300).optional().nullable(),
+  timezone: z.string().trim().min(3).max(60).default("Asia/Karachi"),
+  logo_url: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "" || /^https?:\/\//i.test(v) || /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(v),
+      "Logo must be a valid image URL or uploaded image."
+    )
+    .optional()
+    .nullable(),
+  is_active: z.boolean().optional().default(true),
+});
+
+export const officeSchema = z.object({
+  company_id: z.string().uuid(),
+  name: z.string().trim().min(2).max(120),
+  address: z.string().trim().max(300).optional().nullable(),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  radius_m: z.number().int().min(10).max(5000).default(50),
+  is_primary: z.boolean().optional().default(false),
+  is_active: z.boolean().optional().default(true),
+});
+
+export const companyRulesSchema = z.object({
+  company_id: z.string().uuid(),
+  allowed_radius_m: z.number().int().min(10).max(5000),
+  max_gps_accuracy_m: z.number().int().min(5).max(500),
+  allow_checkout_anywhere: z.boolean(),
+  allow_multiple_sessions: z.boolean(),
+  require_device_binding: z.boolean(),
+  grace_period_minutes: z.number().int().min(0).max(180),
+  half_day_threshold_minutes: z.number().int().min(15).max(720),
+  min_full_day_hours: z.number().min(1).max(24),
+  min_half_day_hours: z.number().min(0.5).max(12),
+  checkin_earliest_minutes_before: z.number().int().min(0).max(720),
+  checkin_latest_minutes_after: z.number().int().min(15).max(720),
+  weekly_off_days: z.array(z.number().int().min(0).max(6)),
+  session_timeout_minutes: z.number().int().min(5).max(1440),
+  max_jump_speed_kmh: z.number().min(20).max(1200).optional(),
+});
+
+export const shiftSchema = z.object({
+  company_id: z.string().uuid(),
+  name: z.string().trim().min(2).max(100),
+  start_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+  end_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+  is_overnight: z.boolean().default(false),
+  grace_minutes: z.number().int().min(0).max(180).nullable().optional(),
+  is_default: z.boolean().optional().default(false),
+});
+
+export const createEmployeeSchema = z.object({
+  full_name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email(),
+  employee_code: z.string().trim().max(40).optional().nullable(),
+  temporary_password: z.string().min(8, "Temporary password must be at least 8 characters."),
+  company_id: z.string().uuid(),
+  role: z.enum(["employee", "company_admin"]).default("employee"),
+  department: z.string().trim().min(1).max(80).default("General"),
+  designation: z.string().trim().min(1).max(80).default("Staff"),
+  shift_id: z.string().uuid().optional().nullable(),
+  office_id: z.string().uuid().optional().nullable(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  joining_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  avatar_url: z.string().trim().url().optional().nullable().or(z.literal("")),
+});
+
+export const updateEmployeeSchema = z.object({
+  full_name: z.string().trim().min(2).max(120).optional(),
+  employee_code: z.string().trim().max(40).optional().nullable(),
+  company_id: z.string().uuid().optional(),
+  status: z.enum(["active", "inactive", "suspended"]).optional(),
+  department: z.string().trim().min(1).max(80).optional(),
+  designation: z.string().trim().min(1).max(80).optional(),
+  shift_id: z.string().uuid().optional().nullable(),
+  office_id: z.string().uuid().optional().nullable(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  joining_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  reset_password: z.string().min(8).optional(),
+  reset_device_binding: z.boolean().optional(),
+});
+
+export const markAttendanceSchema = z.object({
+  punch_type: z.enum(["check_in", "check_out"]),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy_m: z.number().min(0).max(10000),
+  office_id: z.string().uuid().optional().nullable(),
+  device_fingerprint: z.string().max(200).optional().nullable(),
+  device_info: z
+    .object({
+      device_name: z.string().max(120).optional(),
+      platform: z.string().max(80).optional(),
+      user_agent: z.string().max(400).optional(),
+      mock_location: z.boolean().optional(),
+    })
+    .optional()
+    .default({}),
+});
+
+export const manualCorrectionSchema = z.object({
+  record_id: z.string().uuid().optional(),
+  user_id: z.string().uuid().optional(),
+  company_id: z.string().uuid().optional(),
+  work_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  status: z.enum(["present", "late", "half_day", "absent", "on_leave", "holiday", "weekly_off"]),
+  check_in_at: z.string().nullable().optional(),
+  check_out_at: z.string().nullable().optional(),
+  late_minutes: z.number().int().min(0).optional(),
+  worked_minutes: z.number().int().min(0).optional(),
+  correction_reason: z.string().trim().min(5, "Correction reason is mandatory (min 5 characters).").max(500),
+});
+
+export const leaveRequestSchema = z.object({
+  leave_type_id: z.string().uuid(),
+  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  reason: z.string().trim().min(3, "Please provide a reason.").max(500),
+});
+
+export const leaveReviewSchema = z.object({
+  status: z.enum(["approved", "rejected"]),
+  review_note: z.string().trim().max(400).optional().nullable(),
+});
+
+export const holidaySchema = z.object({
+  company_id: z.string().uuid(),
+  name: z.string().trim().min(2).max(120),
+  holiday_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  is_recurring: z.boolean().optional().default(false),
+});

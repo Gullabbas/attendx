@@ -1,0 +1,121 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { assertAdminCompanyScope, requireApiAdmin, writeAuditLog } from "@/lib/auth/session";
+import { createEmployeeSchema } from "@/lib/validation/schemas";
+
+export async function GET(request: NextRequest) {
+  const auth = await requireApiAdmin();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const companyId = request.nextUrl.searchParams.get("companyId");
+  const admin = createAdminClient();
+
+  let query = admin
+    .from("profiles")
+    .select("*, employee_details(*), company:companies(id, name, logo_url, timezone)")
+    .neq("role", "super_admin")
+    .order("created_at", { ascending: false });
+
+  if (auth.ctx.profile.role === "company_admin" && auth.ctx.profile.company_id) {
+    query = query.eq("company_id", auth.ctx.profile.company_id);
+  } else if (companyId && companyId !== "all") {
+    query = query.eq("company_id", companyId);
+  }
+
+  const { data, error } = await query;
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ employees: data || [] });
+}
+
+export async function POST(request: NextRequest) {
+  const auth = await requireApiAdmin();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  try {
+    const body = await request.json();
+    const parsed = createEmployeeSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid employee data." },
+        { status: 400 }
+      );
+    }
+
+    const input = parsed.data;
+    const scopeErr = assertAdminCompanyScope(auth.ctx, input.company_id);
+    if (scopeErr) return scopeErr;
+
+    if (auth.ctx.profile.role === "company_admin" && input.role !== "employee") {
+      return NextResponse.json(
+        { error: "Company admins can only create employee accounts." },
+        { status: 403 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const email = input.email.toLowerCase();
+
+    const { data: createdAuth, error: authError } = await admin.auth.admin.createUser({
+      email,
+      password: input.temporary_password,
+      email_confirm: true,
+      user_metadata: { full_name: input.full_name },
+    });
+
+    if (authError || !createdAuth.user) {
+      return NextResponse.json(
+        { error: authError?.message || "Failed to create auth account." },
+        { status: 400 }
+      );
+    }
+
+    const userId = createdAuth.user.id;
+
+    const { error: profileError } = await admin.from("profiles").insert({
+      id: userId,
+      role: input.role,
+      company_id: input.company_id,
+      full_name: input.full_name,
+      email,
+      employee_code: input.employee_code || null,
+      avatar_url: input.avatar_url || null,
+      status: "active",
+      must_change_password: true,
+    });
+
+    if (profileError) {
+      await admin.auth.admin.deleteUser(userId);
+      return NextResponse.json({ error: profileError.message }, { status: 400 });
+    }
+
+    const { error: detailsError } = await admin.from("employee_details").insert({
+      user_id: userId,
+      company_id: input.company_id,
+      department: input.department,
+      designation: input.designation,
+      shift_id: input.shift_id || null,
+      office_id: input.office_id || null,
+      phone: input.phone || null,
+      joining_date: input.joining_date || new Date().toISOString().slice(0, 10),
+    });
+
+    if (detailsError) {
+      await admin.auth.admin.deleteUser(userId);
+      return NextResponse.json({ error: detailsError.message }, { status: 400 });
+    }
+
+    await writeAuditLog({
+      companyId: input.company_id,
+      actorId: auth.ctx.userId,
+      action: "employee_created",
+      entityType: "profile",
+      entityId: userId,
+      details: { email, full_name: input.full_name, department: input.department },
+    });
+
+    return NextResponse.json({ success: true, userId }, { status: 201 });
+  } catch (err) {
+    console.error("Create employee error:", err);
+    return NextResponse.json({ error: "Internal server error." }, { status: 500 });
+  }
+}

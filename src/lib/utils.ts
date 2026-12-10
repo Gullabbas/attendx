@@ -1,0 +1,56 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function formatMinutesAsHours(totalMinutes: number): string {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+export function formatDistance(meters: number | null | undefined): string {
+  if (meters === null || meters === undefined || Number.isNaN(meters)) return "—";
+  if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+  return `${Math.round(meters)} m`;
+}
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function formatTimeInZone(isoString: string | null | undefined, timeZone = "Asia/Karachi"): string {
+  if (!isoString) return "—";
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(new Date(isoString));
+  } catch {
+    return new Date(isoString).toLocaleTimeString();
+  }
+}
+
+export function formatDateInZone(isoOrDate: string | null | undefined, timeZone = "Asia/Karachi"): string {
+  if (!isoOrDate) return "—";
+  try {
+    const date = isoOrDate.length === 10 ? new Date(`${isoOrDate}T12:00:00Z`) : new Date(isoOrDate);
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return isoOrDate;
+  }
+}
