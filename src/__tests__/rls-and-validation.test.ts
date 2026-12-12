@@ -6,6 +6,7 @@ import {
   markAttendanceSchema,
   changePasswordSchema,
   createTeamMemberSchema,
+  loginSchema,
   updateAdminAccountSchema,
 } from "@/lib/validation/schemas";
 import {
@@ -15,6 +16,7 @@ import {
   canManageTeamRoles,
   canViewAllCompanies,
   canViewEmployeeSalary,
+  doesRoleMatchAccessPanel,
 } from "@/lib/auth/roles";
 import { calculateMonthlySalary } from "@/lib/attendance/salary";
 
@@ -144,5 +146,34 @@ describe("RLS SQL Migrations & Zod Validation", () => {
     expect(canViewEmployeeSalary("manager", true)).toBe(true);
     expect(canViewEmployeeSalary("manager", false)).toBe(false);
     expect(canViewEmployeeSalary("supervisor", true)).toBe(false);
+  });
+
+  it("validates access-panel login rules and staff ID/email identifiers", () => {
+    expect(doesRoleMatchAccessPanel("super_admin", "admin")).toBe(true);
+    expect(doesRoleMatchAccessPanel("company_admin", "admin")).toBe(true);
+    expect(doesRoleMatchAccessPanel("employee", "admin")).toBe(false);
+
+    expect(doesRoleMatchAccessPanel("manager", "management")).toBe(true);
+    expect(doesRoleMatchAccessPanel("supervisor", "management")).toBe(true);
+    expect(doesRoleMatchAccessPanel("super_admin", "management")).toBe(false);
+
+    expect(doesRoleMatchAccessPanel("employee", "employee")).toBe(true);
+    expect(doesRoleMatchAccessPanel("manager", "employee")).toBe(false);
+
+    expect(
+      loginSchema.safeParse({
+        email: "ADMIN-001",
+        password: "Password123",
+        accessPanel: "admin",
+      }).success
+    ).toBe(true);
+
+    expect(
+      loginSchema.safeParse({
+        email: "emp@aaa.pk",
+        password: "Password123",
+        accessPanel: "employee",
+      }).success
+    ).toBe(true);
   });
 });

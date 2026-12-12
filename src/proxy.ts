@@ -59,7 +59,7 @@ export async function proxy(request: NextRequest) {
     userId = user?.id || null;
   }
 
-  const isPublicPage = pathname === "/login";
+  const isPublicPage = pathname === "/login" || pathname === "/";
   const isApiRoute = pathname.startsWith("/api/");
 
   if (!userId) {

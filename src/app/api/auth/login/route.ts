@@ -2,7 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
-import { isPortalRole } from "@/lib/auth/roles";
+import {
+  ACCESS_PANEL_META,
+  doesRoleMatchAccessPanel,
+  getAccessPanelForRole,
+  isPortalRole,
+} from "@/lib/auth/roles";
 import { loginSchema } from "@/lib/validation/schemas";
 import type { UserRole } from "@/types/database";
 
@@ -30,13 +35,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const email = parsed.data.email.toLowerCase();
+    const rawIdentifier = parsed.data.email.trim().toLowerCase();
     const password = parsed.data.password;
+    const accessPanel = parsed.data.accessPanel;
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       request.headers.get("x-real-ip") ||
       "unknown";
-    const identifier = `${email}|${ip}`;
+    const identifier = `${rawIdentifier}|${ip}`;
 
     let adminClient: ReturnType<typeof createAdminClient> | null = null;
     try {
@@ -66,9 +72,37 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Resolve Staff ID / Username -> email if input does not include '@'
+    let emailToSignIn = rawIdentifier;
+    if (!rawIdentifier.includes("@")) {
+      if (adminClient) {
+        const { data: matchedProfile } = await adminClient
+          .from("profiles")
+          .select("email")
+          .ilike("employee_code", rawIdentifier)
+          .maybeSingle();
+
+        if (!matchedProfile?.email) {
+          return NextResponse.json(
+            { error: "Invalid username, staff ID, or password." },
+            { status: 401 }
+          );
+        }
+        emailToSignIn = matchedProfile.email.toLowerCase();
+      } else {
+        return NextResponse.json(
+          { error: "Please enter a valid work email address." },
+          { status: 400 }
+        );
+      }
+    }
+
     // 2. Attempt Supabase Auth login
     const supabase = await createClient();
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: emailToSignIn,
+      password,
+    });
 
     if (error || !data.user) {
       if (adminClient) {
@@ -123,6 +157,18 @@ export async function POST(request: NextRequest) {
       await supabase.auth.signOut();
       return NextResponse.json(
         { error: `Your account is ${profile.status}. Please contact your administrator.` },
+        { status: 403 }
+      );
+    }
+
+    const userRole = profile.role as UserRole;
+    if (accessPanel && !doesRoleMatchAccessPanel(userRole, accessPanel)) {
+      await supabase.auth.signOut();
+      const expectedPanel = getAccessPanelForRole(userRole);
+      return NextResponse.json(
+        {
+          error: `This account belongs to "${ACCESS_PANEL_META[expectedPanel].label}". Please switch to that access panel above to sign in.`,
+        },
         { status: 403 }
       );
     }

@@ -66,6 +66,48 @@ export const ROLE_META: Record<
   },
 };
 
+export type AccessPanel = "admin" | "management" | "employee";
+
+export const ACCESS_PANEL_META: Record<
+  AccessPanel,
+  {
+    label: string;
+    heading: string;
+    subtitle: string;
+    roles: UserRole[];
+  }
+> = {
+  admin: {
+    label: "Super Admin & Admin",
+    heading: "Super Admin & Admin Login",
+    subtitle: "Access full system control and company administration.",
+    roles: ["super_admin", "company_admin"],
+  },
+  management: {
+    label: "Manager & Supervisor",
+    heading: "Manager & Supervisor Login",
+    subtitle: "Manage company teams, shifts, and attendance analytics.",
+    roles: ["manager", "supervisor"],
+  },
+  employee: {
+    label: "Employee",
+    heading: "Employee Login",
+    subtitle: "Geofenced check-in, attendance logs, and leave tracking.",
+    roles: ["employee"],
+  },
+};
+
+export function getAccessPanelForRole(role: UserRole): AccessPanel {
+  if (role === "super_admin" || role === "company_admin") return "admin";
+  if (role === "manager" || role === "supervisor") return "management";
+  return "employee";
+}
+
+export function doesRoleMatchAccessPanel(role: UserRole, panel?: AccessPanel | null): boolean {
+  if (!panel) return true;
+  return ACCESS_PANEL_META[panel].roles.includes(role);
+}
+
 export function isPortalRole(role: UserRole): boolean {
   return role === "super_admin" || role === "company_admin" || role === "manager" || role === "supervisor";
 }

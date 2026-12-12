@@ -2,21 +2,183 @@
 
 import React, { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Eye, EyeOff, Lock, Mail, MapPin, ShieldCheck } from "lucide-react";
-import { Button, Input } from "@/components/ui/primitives";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  CalendarCheck2,
+  Crown,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Lock,
+  LogIn,
+  Moon,
+  ShieldCheck,
+  Sun,
+  TrendingUp,
+  User,
+  Users,
+} from "lucide-react";
 import { useToast } from "@/components/providers/ToastProvider";
+import { useTheme } from "@/components/providers/ThemeProvider";
+import { ACCESS_PANEL_META, type AccessPanel } from "@/lib/auth/roles";
+import {
+  AccessPanelIllustration,
+  BrandAttendanceEmblem,
+} from "@/components/auth/AccessPanelIllustration";
 import type { PlatformSettings } from "@/types/database";
+
+const ACCESS_PANELS: Array<{
+  id: AccessPanel;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  placeholder: string;
+}> = [
+  {
+    id: "admin",
+    label: "Super Admin & Admin",
+    icon: Crown,
+    placeholder: "Username, Admin ID or Email",
+  },
+  {
+    id: "management",
+    label: "Manager & Supervisor",
+    icon: Users,
+    placeholder: "Username, Staff ID or Email",
+  },
+  {
+    id: "employee",
+    label: "Employee",
+    icon: User,
+    placeholder: "Employee ID or Work Email",
+  },
+];
+
+function BrandTitle({ appName }: { appName: string }) {
+  const parts = appName.trim().split(/\s+/);
+  if (parts.length > 1) {
+    const last = parts[parts.length - 1];
+    const head = parts.slice(0, -1).join(" ");
+    return (
+      <>
+        <span className="text-white">{head} </span>
+        <span className="bg-gradient-to-r from-sky-300 via-blue-400 to-cyan-300 bg-clip-text text-transparent">
+          {last}
+        </span>
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="text-white">{appName} </span>
+      <span className="bg-gradient-to-r from-sky-300 via-blue-400 to-cyan-300 bg-clip-text text-transparent">
+        System
+      </span>
+    </>
+  );
+}
+
+function OfficeAtmosphereBackdrop({
+  loginBgStyle,
+  reducedMotion,
+}: {
+  loginBgStyle: PlatformSettings["login_bg_style"];
+  reducedMotion: boolean;
+}) {
+  return (
+    <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#06142c]">
+      {/* Architectural glass office ambience SVG */}
+      <svg
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="xMidYMid slice"
+        className="h-full w-full opacity-55"
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id="windowSun" cx="12%" cy="28%" r="48%">
+            <stop offset="0%" stopColor="#93C5FD" stopOpacity="0.45" />
+            <stop offset="55%" stopColor="#1D4ED8" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#06142C" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="deskRim" cx="85%" cy="32%" r="45%">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#06142C" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="wallGrad" x1="0" y1="0" x2="1440" y2="900" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#0B2244" />
+            <stop offset="50%" stopColor="#102C57" />
+            <stop offset="100%" stopColor="#051126" />
+          </linearGradient>
+        </defs>
+
+        <rect width="1440" height="900" fill="url(#wallGrad)" />
+        <rect width="1440" height="900" fill="url(#windowSun)" />
+        <rect width="1440" height="900" fill="url(#deskRim)" />
+
+        {/* Blurred modern glass window panes on left */}
+        <g opacity="0.22" fill="#BAE6FD">
+          <polygon points="0,40 165,95 165,680 0,760" />
+          <polygon points="180,102 315,148 315,610 180,670" opacity="0.65" />
+        </g>
+
+        {/* Blurred wall clock silhouette on top right */}
+        <g opacity="0.24" transform="translate(1230, 140)">
+          <circle cx="0" cy="0" r="88" fill="#0F172A" stroke="#93C5FD" strokeWidth="6" />
+          <circle cx="0" cy="0" r="76" fill="#E2E8F0" fillOpacity="0.16" />
+          <line x1="0" y1="0" x2="0" y2="-46" stroke="#CBD5E1" strokeWidth="5" strokeLinecap="round" />
+          <line x1="0" y1="0" x2="36" y2="20" stroke="#CBD5E1" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="0" cy="0" r="5" fill="#E2E8F0" />
+        </g>
+
+        {/* Soft architectural shelf & foliage hints */}
+        <g opacity="0.18">
+          <ellipse cx="90" cy="790" rx="220" ry="40" fill="#38BDF8" />
+          <path d="M-20 820 Q50 520 120 440 Q90 620 45 820 Z" fill="#22C55E" />
+          <path d="M10 820 Q110 580 185 520 Q135 660 80 820 Z" fill="#10B981" />
+          <rect x="1150" y="540" width="290" height="14" rx="4" fill="#1E3A8A" />
+        </g>
+      </svg>
+
+      {/* Atmospheric frosted wash + subtle brand glow orbs */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#071936]/70 via-[#0a234a]/55 to-[#040f24]/90 backdrop-blur-[6px]" />
+
+      {loginBgStyle !== "minimal" && (
+        <>
+          <motion.div
+            animate={reducedMotion ? undefined : { scale: [1, 1.08, 1], x: [0, 18, 0] }}
+            transition={{ duration: 13, repeat: Infinity, ease: "easeInOut" }}
+            className="absolute -left-24 top-12 h-80 w-80 rounded-full blur-3xl sm:h-[28rem] sm:w-[28rem]"
+            style={{ background: "color-mix(in srgb, var(--brand-indigo) 32%, transparent)" }}
+          />
+          <motion.div
+            animate={reducedMotion ? undefined : { scale: [1, 1.1, 1], y: [0, -18, 0] }}
+            transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
+            className="absolute -right-24 bottom-10 h-80 w-80 rounded-full blur-3xl sm:h-[26rem] sm:w-[26rem]"
+            style={{ background: "color-mix(in srgb, var(--brand-cyan) 28%, transparent)" }}
+          />
+        </>
+      )}
+    </div>
+  );
+}
 
 function LoginForm({ platformSettings }: { platformSettings: PlatformSettings }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const reducedMotion = useReducedMotion() || !platformSettings.enable_animations;
+  const { theme, toggleTheme } = useTheme();
+  const reducedMotion = Boolean(useReducedMotion()) || !platformSettings.enable_animations;
 
+  const initialPanelParam = searchParams.get("panel");
+  const initialPanel: AccessPanel =
+    initialPanelParam === "management" || initialPanelParam === "employee"
+      ? initialPanelParam
+      : "admin";
+
+  const [selectedPanel, setSelectedPanel] = useState<AccessPanel>(initialPanel);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(() => {
     const reason = searchParams.get("reason");
@@ -25,6 +187,16 @@ function LoginForm({ platformSettings }: { platformSettings: PlatformSettings })
     if (err === "account_inactive") return "Your account has been deactivated by an administrator.";
     return null;
   });
+
+  const activeMeta = ACCESS_PANEL_META[selectedPanel];
+  const activePanelConfig = ACCESS_PANELS.find((p) => p.id === selectedPanel) || ACCESS_PANELS[0];
+  const ActiveIcon = activePanelConfig.icon;
+
+  const handlePanelChange = (panel: AccessPanel) => {
+    setSelectedPanel(panel);
+    setErrorMsg(null);
+    setShowForgotHelp(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +207,7 @@ function LoginForm({ platformSettings }: { platformSettings: PlatformSettings })
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, accessPanel: selectedPanel }),
       });
       const data = await res.json();
 
@@ -48,7 +220,7 @@ function LoginForm({ platformSettings }: { platformSettings: PlatformSettings })
         title: `Welcome to ${platformSettings.app_name}`,
         description: data.mustChangePassword
           ? "Please update your temporary password before continuing."
-          : "Redirecting to your workspace...",
+          : `Signed in via ${activeMeta.label} portal.`,
         type: "success",
       });
 
@@ -62,145 +234,318 @@ function LoginForm({ platformSettings }: { platformSettings: PlatformSettings })
   };
 
   return (
-    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-3 py-8 sm:px-6 sm:py-12">
-      {platformSettings.login_bg_style !== "minimal" && (
-        <>
-          <motion.div
-            animate={reducedMotion ? undefined : { scale: [1, 1.12, 1], x: [0, 24, 0], y: [0, 12, 0] }}
-            transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
-            className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-indigo-500/25 blur-3xl sm:h-96 sm:w-96"
-          />
-          <motion.div
-            animate={reducedMotion ? undefined : { scale: [1, 1.15, 1], y: [0, -24, 0], x: [0, -18, 0] }}
-            transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
-            className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-cyan-500/25 blur-3xl sm:h-[26rem] sm:w-[26rem]"
-          />
-        </>
-      )}
+    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-x-clip text-white">
+      <OfficeAtmosphereBackdrop
+        loginBgStyle={platformSettings.login_bg_style}
+        reducedMotion={reducedMotion}
+      />
 
-      {platformSettings.enable_3d_effects && platformSettings.login_bg_style === "mesh" && (
-        <>
-          <motion.div
-            animate={reducedMotion ? undefined : { y: [0, -14, 0], rotate: [0, 6, 0] }}
-            transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-            className="pointer-events-none absolute left-[12%] top-[18%] hidden h-16 w-16 rounded-full border border-white/30 bg-gradient-to-br from-indigo-400/35 to-cyan-400/10 shadow-2xl shadow-indigo-500/30 backdrop-blur-md lg:block"
-          />
-          <motion.div
-            animate={reducedMotion ? undefined : { y: [0, 16, 0], rotate: [0, -8, 0] }}
-            transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
-            className="pointer-events-none absolute bottom-[18%] right-[14%] hidden h-20 w-20 rounded-3xl border border-white/25 bg-gradient-to-tr from-violet-500/30 to-indigo-400/10 shadow-2xl shadow-violet-500/25 backdrop-blur-md lg:block"
-          />
-        </>
-      )}
+      {/* Top Subtle Utility Bar */}
+      <header className="relative z-20 flex items-center justify-between px-4 pt-3 sm:px-8 sm:pt-4">
+        <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-sky-100 backdrop-blur-md">
+          <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+          <span>Geofenced Enterprise Portal</span>
+        </div>
 
-      <motion.div
-        initial={reducedMotion ? false : { opacity: 0, y: 24, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        style={{ perspective: 1200 }}
-        className={`glass-card ${platformSettings.enable_3d_effects ? "glass-card-3d" : ""} relative z-10 w-full max-w-md ${platformSettings.card_radius} p-5 sm:p-9`}
-      >
-        <div className="mb-6 flex flex-col items-center text-center sm:mb-7">
-          {platformSettings.logo_url ? (
-            <img
-              src={platformSettings.logo_url}
-              alt={platformSettings.app_name}
-              className="mb-4 h-16 w-16 rounded-2xl object-cover shadow-xl ring-2 ring-indigo-500/30"
-            />
-          ) : (
-            <motion.div
-              whileHover={reducedMotion ? undefined : { rotateY: 12, rotateX: -8, scale: 1.05 }}
-              transition={{ type: "spring", stiffness: 280, damping: 18 }}
-              className="dome-3d-checkin mb-4 flex h-14 w-14 items-center justify-center rounded-2xl text-white sm:h-16 sm:w-16"
-            >
-              <MapPin className="h-7 w-7" />
-            </motion.div>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle color theme"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20 cursor-pointer"
+        >
+          {theme === "dark" ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
+        </button>
+      </header>
+
+      {/* Main Centered Stage */}
+      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-3 py-4 sm:px-6 sm:py-6">
+        {/* Hero Brand Lockup */}
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45 }}
+          className="mb-5 flex flex-col items-center text-center sm:mb-6"
+        >
+          <div className="flex items-center justify-center gap-3 sm:gap-4">
+            {platformSettings.logo_url ? (
+              <img
+                src={platformSettings.logo_url}
+                alt={platformSettings.app_name}
+                className="h-12 w-12 rounded-2xl object-cover shadow-lg ring-2 ring-sky-400/50 sm:h-14 sm:w-14"
+              />
+            ) : (
+              <BrandAttendanceEmblem className="h-11 w-11 shrink-0 drop-shadow-[0_6px_18px_rgba(56,189,248,0.45)] sm:h-14 sm:w-14" />
+            )}
+            <h1 className="text-2xl font-extrabold tracking-tight drop-shadow-sm sm:text-4xl">
+              <BrandTitle appName={platformSettings.app_name} />
+            </h1>
+          </div>
+
+          <div className="mt-2 flex items-center gap-3 text-xs font-medium tracking-wider text-slate-200/90 sm:text-sm">
+            <span className="h-px w-8 bg-gradient-to-r from-transparent to-sky-300/60 sm:w-14" />
+            <span>Track &nbsp;•&nbsp; Manage &nbsp;•&nbsp; Grow</span>
+            <span className="h-px w-8 bg-gradient-to-l from-transparent to-sky-300/60 sm:w-14" />
+          </div>
+
+          {platformSettings.tagline && (
+            <p className="mt-1 hidden text-[11px] text-sky-200/75 sm:block">{platformSettings.tagline}</p>
           )}
-          <h1 className="brand-gradient-text text-3xl font-extrabold tracking-tight">
-            {platformSettings.app_name}
-          </h1>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-            {platformSettings.tagline}
+
+          <p className="mt-3 text-sm font-medium text-slate-100 sm:mt-4 sm:text-base">
+            Choose Your Access Level
           </p>
-        </div>
+        </motion.div>
 
-        {errorMsg && (
-          <div
-            role="alert"
-            className="mb-5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-600 dark:text-rose-300"
-          >
-            {errorMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="email" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Work Email
-            </label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400 sm:top-3" />
-              <Input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="you@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="password"
-              className="text-xs font-semibold text-slate-600 dark:text-slate-300"
-            >
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400 sm:top-3" />
-              <Input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                required
-                autoComplete="current-password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pl-10 pr-10"
-              />
+        {/* Access Level Selector Tabs */}
+        <div
+          role="tablist"
+          aria-label="Login access panels"
+          className="mb-4 flex w-full max-w-[780px] flex-wrap items-center justify-center gap-2 sm:mb-5 sm:gap-3"
+        >
+          {ACCESS_PANELS.map((tab) => {
+            const TabIcon = tab.icon;
+            const isActive = tab.id === selectedPanel;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-2.5 top-2 flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 sm:top-1.5 cursor-pointer"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => handlePanelChange(tab.id)}
+                className={`relative flex min-h-[44px] flex-1 basis-[calc(50%-0.5rem)] items-center justify-center gap-2 rounded-full border px-3.5 py-2.5 text-xs font-semibold transition-all duration-200 sm:flex-initial sm:basis-auto sm:min-w-[200px] sm:px-6 sm:text-sm cursor-pointer ${
+                  isActive
+                    ? "border-sky-300/80 bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 text-white shadow-[0_10px_28px_-4px_rgba(37,99,235,0.75),inset_0_1px_1px_rgba(255,255,255,0.5)]"
+                    : "border-white/25 bg-slate-900/45 text-slate-100/90 backdrop-blur-md hover:border-sky-300/50 hover:bg-slate-800/60"
+                }`}
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                <TabIcon className={`h-4 w-4 shrink-0 ${isActive ? "text-white" : "text-sky-300"}`} />
+                <span className="truncate">{tab.label}</span>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -bottom-2 left-1/2 hidden h-0 w-0 -translate-x-1/2 border-l-[7px] border-r-[7px] border-t-[8px] border-l-transparent border-r-transparent border-t-blue-500 sm:block"
+                  />
+                )}
               </button>
+            );
+          })}
+        </div>
+
+        {/* Central 2-Column 3D Frosted Login Card */}
+        <motion.section
+          aria-label={activeMeta.heading}
+          initial={reducedMotion ? false : { opacity: 0, y: 18, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          style={{ perspective: 1200 }}
+          className={`relative w-full max-w-[860px] overflow-hidden ${platformSettings.card_radius} border border-white/75 bg-white/95 text-slate-900 shadow-[0_28px_70px_-14px_rgba(2,12,35,0.75)] backdrop-blur-xl dark:border-white/15 dark:bg-slate-900/92 dark:text-slate-100`}
+        >
+          {/* Subtle top specular rim */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-80" />
+
+          <div className="grid grid-cols-1 md:grid-cols-12">
+            {/* Left Illustration Column */}
+            <div className="relative hidden items-center justify-center overflow-hidden bg-gradient-to-br from-sky-50/90 via-white to-blue-50/70 p-6 dark:from-slate-900/90 dark:via-slate-900 dark:to-blue-950/35 md:col-span-5 md:flex lg:p-8">
+              <div className="pointer-events-none absolute left-1/2 top-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-200/40 blur-3xl dark:bg-blue-500/15" />
+              <AnimatePresence mode="wait">
+                <AccessPanelIllustration
+                  key={selectedPanel}
+                  panel={selectedPanel}
+                  animationsEnabled={platformSettings.enable_animations}
+                  enable3D={platformSettings.enable_3d_effects}
+                />
+              </AnimatePresence>
+            </div>
+
+            {/* Right Login Form Column */}
+            <div className="flex flex-col justify-center p-5 sm:p-8 md:col-span-7 md:border-l md:border-slate-200/70 dark:md:border-slate-800/80 lg:p-10">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={selectedPanel}
+                  initial={reducedMotion ? false : { opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={reducedMotion ? undefined : { opacity: 0, x: -8 }}
+                  transition={{ duration: 0.22 }}
+                  className="mb-5 flex items-start gap-3"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-lg shadow-blue-500/30">
+                    <ActiveIcon className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-xl">
+                      {activeMeta.heading}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                      {activeMeta.subtitle}
+                    </p>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-3.5">
+                <div>
+                  <label htmlFor="login-identifier" className="sr-only">
+                    Username or Email
+                  </label>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="login-identifier"
+                      type="text"
+                      required
+                      autoComplete="username"
+                      placeholder={activePanelConfig.placeholder}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 shadow-inner transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-800/75 dark:text-white dark:focus:bg-slate-800"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="login-password" className="sr-only">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      placeholder="Password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 shadow-inner transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-800/75 dark:text-white dark:focus:bg-slate-800"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 px-5 text-sm font-bold text-white shadow-[0_12px_26px_-6px_rgba(37,99,235,0.65),inset_0_1px_1px_rgba(255,255,255,0.4)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-6px_rgba(37,99,235,0.75)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>{loading ? "Signing in..." : "Login"}</span>
+                </button>
+              </form>
+
+              <div className="mt-4 flex flex-col items-center gap-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShowForgotHelp((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 transition hover:text-blue-700 hover:underline dark:text-sky-400 dark:hover:text-sky-300 cursor-pointer"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                  <span>Forgot Password?</span>
+                </button>
+
+                <AnimatePresence>
+                  {showForgotHelp && (
+                    <motion.div
+                      initial={reducedMotion ? false : { opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-1 rounded-xl border border-blue-200/80 bg-blue-50/90 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-600 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-slate-300">
+                        Public self-registration is disabled for security. Contact your{" "}
+                        <strong className="font-semibold text-slate-900 dark:text-white">
+                          Company Admin
+                        </strong>{" "}
+                        or{" "}
+                        <strong className="font-semibold text-slate-900 dark:text-white">
+                          Super Admin
+                        </strong>{" "}
+                        to issue a new temporary password.
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </div>
+        </motion.section>
+      </main>
 
-          <Button type="submit" size="lg" disabled={loading} className="mt-2 w-full">
-            {loading ? "Signing in..." : "Sign In"}
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        </form>
+      {/* Curved Bottom Feature Horizon Bar */}
+      <footer className="relative z-10 mt-4">
+        {/* Subtle glowing arc line */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none mx-auto h-3 w-[94%] max-w-6xl rounded-t-[100%] border-t-2 border-sky-400/55 shadow-[0_-6px_22px_rgba(56,189,248,0.35)]"
+        />
+        <div className="border-t border-white/10 bg-[#041026]/85 px-4 py-4 backdrop-blur-xl sm:px-8">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 lg:flex-row">
+            <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3 lg:w-auto lg:gap-8">
+              <div className="flex items-center justify-center gap-2.5 sm:justify-start">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/15 text-sky-300">
+                  <CalendarCheck2 className="h-4 w-4" />
+                </div>
+                <div className="text-left">
+                  <div className="text-xs font-semibold text-white">Mark Attendance</div>
+                  <div className="text-[11px] text-slate-300/80">Easily</div>
+                </div>
+              </div>
 
-        <div className="mt-6 flex items-center justify-center gap-2 border-t border-slate-200/60 pt-5 text-center text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400 sm:text-xs">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-500" />
-          <span>Invitation-only access. Accounts are provisioned by your admin.</span>
+              <div className="flex items-center justify-center gap-2.5 sm:justify-start">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/15 text-sky-300">
+                  <TrendingUp className="h-4 w-4" />
+                </div>
+                <div className="text-left">
+                  <div className="text-xs font-semibold text-white">Track Performance</div>
+                  <div className="text-[11px] text-slate-300/80">In Real-Time</div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-2.5 sm:justify-start">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/15 text-sky-300">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <div className="text-left">
+                  <div className="text-xs font-semibold text-white">Secure &amp; Reliable</div>
+                  <div className="text-[11px] text-slate-300/80">Platform</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-center font-serif text-sm italic tracking-wide text-sky-100/90 sm:text-base lg:text-right">
+              A Smarter Way to Manage Attendance
+            </div>
+          </div>
         </div>
-      </motion.div>
+      </footer>
     </div>
   );
 }
 
 export function LoginClient({ platformSettings }: { platformSettings: PlatformSettings }) {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#06142c] text-sm text-white">
+          Loading {platformSettings.app_name}...
+        </div>
+      }
+    >
       <LoginForm platformSettings={platformSettings} />
     </Suspense>
   );

@@ -1,8 +1,13 @@
 import { z } from "zod";
 
 export const loginSchema = z.object({
-  email: z.string().trim().email("Please enter a valid email address."),
+  email: z
+    .string()
+    .trim()
+    .min(2, "Please enter your username, staff ID, or email.")
+    .max(160),
   password: z.string().min(6, "Password must be at least 6 characters."),
+  accessPanel: z.enum(["admin", "management", "employee"]).optional(),
 });
 
 export const changePasswordSchema = z
