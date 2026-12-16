@@ -183,11 +183,7 @@ export async function POST(request: NextRequest) {
     }
 
     const portalUser = isPortalRole(profile.role as UserRole);
-    const redirectTo = profile.must_change_password
-      ? "/change-password"
-      : portalUser
-        ? "/admin"
-        : "/employee";
+    const redirectTo = portalUser ? "/admin" : "/employee";
 
     const response = NextResponse.json({
       success: true,

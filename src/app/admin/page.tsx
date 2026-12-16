@@ -2,7 +2,7 @@ import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveEffectiveCompanyId } from "@/lib/admin/queries";
 import { AdminOverviewClient } from "@/components/admin/AdminOverviewClient";
-import type { AttendanceStatus } from "@/types/database";
+import type { AttendanceStatus, PasswordResetRequest } from "@/types/database";
 
 export default async function AdminOverviewPage({
   searchParams,
@@ -51,6 +51,7 @@ export default async function AdminOverviewPage({
     .gte("end_date", todayStr);
   if (companyId) leaveQuery = leaveQuery.eq("company_id", companyId);
 
+  const isSuperAdmin = ctx.profile.role === "super_admin";
   const isSupervisor = ctx.profile.role === "supervisor";
   let suspQuery = isSupervisor
     ? Promise.resolve({ data: [] as never[] })
@@ -70,8 +71,21 @@ export default async function AdminOverviewPage({
     );
   }
 
-  const [{ data: employees }, { data: records }, { data: leavesToday }, { data: suspicious }] =
-    await Promise.all([empQuery, recQuery, leaveQuery, suspQuery]);
+  const resetReqQuery = isSuperAdmin
+    ? admin
+        .from("password_reset_requests")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(20)
+    : Promise.resolve({ data: [] as PasswordResetRequest[] });
+
+  const [
+    { data: employees },
+    { data: records },
+    { data: leavesToday },
+    { data: suspicious },
+    { data: resetRequests },
+  ] = await Promise.all([empQuery, recQuery, leaveQuery, suspQuery, resetReqQuery]);
 
   const empList = employees || [];
   const recList = records || [];
@@ -242,6 +256,7 @@ export default async function AdminOverviewPage({
       topLateComers={topLateComers}
       absentees={absentees}
       suspiciousAttempts={suspiciousAttempts}
+      resetRequests={(resetRequests as PasswordResetRequest[]) || []}
     />
   );
 }

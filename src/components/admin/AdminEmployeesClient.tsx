@@ -4,7 +4,9 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Banknote,
+  Copy,
   Eye,
+  EyeOff,
   KeyRound,
   Plus,
   Search,
@@ -120,6 +122,8 @@ export function AdminEmployeesClient({
 
   // Profile history & salary drawer/modal
   const [historyTarget, setHistoryTarget] = useState<AdminEmployeeRow | null>(null);
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const canViewAndResetPasswords = userRole === "super_admin" || userRole === "company_admin";
 
   const ruleMap = useMemo(
     () => new Map(companyRules.map((r) => [r.company_id, r])),
@@ -552,6 +556,7 @@ export function AdminEmployeesClient({
                   {showAnySalaryColumn && (
                     <th className="py-2.5 pr-4">Salary ({payrollMonth})</th>
                   )}
+                  {canViewAndResetPasswords && <th className="py-2.5 pr-4">Password</th>}
                   <th className="py-2.5 pr-4">Status</th>
                   <th className="py-2.5 text-right">Actions</th>
                 </tr>
@@ -593,6 +598,42 @@ export function AdminEmployeesClient({
                           )}
                         </td>
                       )}
+                      {canViewAndResetPasswords && (
+                        <td className="py-3 pr-4">
+                          {row.stored_password ? (
+                            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-800/70">
+                              <span>{revealedIds[row.id] ? row.stored_password : "••••••••"}</span>
+                              <button
+                                type="button"
+                                aria-label={revealedIds[row.id] ? "Hide password" : "Reveal password"}
+                                onClick={() =>
+                                  setRevealedIds((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
+                                }
+                                className="text-slate-400 hover:text-indigo-500 cursor-pointer"
+                              >
+                                {revealedIds[row.id] ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Copy password"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(row.stored_password || "");
+                                  toast({ title: "Password copied", type: "info" });
+                                }}
+                                className="text-slate-400 hover:text-indigo-500 cursor-pointer"
+                              >
+                                <Copy className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">Reset to view</span>
+                          )}
+                        </td>
+                      )}
                       <td className="py-3 pr-4">
                         <Badge tone={row.status === "active" ? "success" : "danger"}>
                           {row.status}
@@ -614,14 +655,16 @@ export function AdminEmployeesClient({
                               <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>
                                 Edit
                               </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setResetTarget(row)}
-                                title="Reset Password"
-                              >
-                                <KeyRound className="h-3.5 w-3.5" />
-                              </Button>
+                              {canViewAndResetPasswords && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setResetTarget(row)}
+                                  title="Reset Password"
+                                >
+                                  <KeyRound className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
                               <Button
                                 variant="ghost"
                                 size="sm"

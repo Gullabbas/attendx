@@ -2,6 +2,7 @@ import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getScopedCompanies, resolveEffectiveCompanyId } from "@/lib/admin/queries";
 import { canManageEmployees, canViewEmployeeSalary } from "@/lib/auth/roles";
+import { decryptVaultPassword } from "@/lib/crypto/password-vault";
 import { AdminEmployeesClient, type AdminEmployeeRow } from "@/components/admin/AdminEmployeesClient";
 import type { AttendanceRecord, Company, CompanyRules, Holiday, Office, Shift } from "@/types/database";
 
@@ -59,15 +60,23 @@ export default async function AdminEmployeesPage({
   >[];
   const ruleMap = new Map(rulesList.map((r) => [r.company_id, r]));
 
-  // Strip salary server-side if role is supervisor or manager when hidden by Admin
+  const canViewPasswords =
+    ctx.profile.role === "super_admin" || ctx.profile.role === "company_admin";
+
+  // Strip salary & password ciphertext server-side unless explicitly permitted by role
   const sanitizedEmployees = (employees || []).map((emp) => {
+    const rawEmp = emp as typeof emp & { encrypted_password_vault?: string | null };
+    const { encrypted_password_vault, ...empRest } = rawEmp;
+    const storedPassword = canViewPasswords ? decryptVaultPassword(encrypted_password_vault) : null;
+
     const rule = emp.company_id ? ruleMap.get(emp.company_id) : undefined;
     const allowed = canViewEmployeeSalary(ctx.profile.role, rule?.show_salary_to_manager ?? true);
-    if (allowed) return emp;
+    const baseEmp = { ...empRest, stored_password: storedPassword };
+    if (allowed) return baseEmp;
 
     if (Array.isArray(emp.employee_details)) {
       return {
-        ...emp,
+        ...baseEmp,
         employee_details: emp.employee_details.map((d: Record<string, unknown>) => ({
           ...d,
           monthly_salary: undefined,
@@ -76,11 +85,11 @@ export default async function AdminEmployeesPage({
     }
     if (emp.employee_details) {
       return {
-        ...emp,
+        ...baseEmp,
         employee_details: { ...emp.employee_details, monthly_salary: undefined },
       };
     }
-    return emp;
+    return baseEmp;
   });
 
   return (

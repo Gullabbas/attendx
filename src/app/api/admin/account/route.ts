@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApiRoles, writeAuditLog } from "@/lib/auth/session";
+import { encryptVaultPassword } from "@/lib/crypto/password-vault";
 import { updateAdminAccountSchema } from "@/lib/validation/schemas";
 
 export async function PATCH(request: NextRequest) {
@@ -61,8 +62,18 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (input.new_password && input.new_password.length >= 8) {
+      if (!auth.ctx.profile.is_primary_owner) {
+        return NextResponse.json(
+          {
+            error:
+              "Only the Main Super Admin can change or reset their own password. Please contact the Main Super Admin.",
+          },
+          { status: 403 }
+        );
+      }
       authUpdates.password = input.new_password;
       profileUpdates.must_change_password = false;
+      profileUpdates.encrypted_password_vault = encryptVaultPassword(input.new_password);
     }
 
     if (Object.keys(authUpdates).length > 0) {

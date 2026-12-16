@@ -8,13 +8,14 @@ import {
   CalendarOff,
   CheckCircle2,
   Clock,
+  KeyRound,
   Play,
   RefreshCw,
   ShieldAlert,
   UserCheck,
   UserX,
 } from "lucide-react";
-import { Badge, Button, GlassCard, StatusBadge } from "@/components/ui/primitives";
+import { Badge, Button, GlassCard, Input, Modal, StatusBadge } from "@/components/ui/primitives";
 import { Motion3DCard, MotionFadeIn } from "@/components/ui/MotionPrimitives";
 import {
   AttendanceTrendChart,
@@ -25,8 +26,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/providers/ToastProvider";
 import { canCorrectAttendanceOrLeaves } from "@/lib/auth/roles";
-import { formatDistance, formatTimeInZone } from "@/lib/utils";
-import type { AttendanceStatus, UserRole } from "@/types/database";
+import { formatDateTimeInZone, formatDistance, formatTimeInZone } from "@/lib/utils";
+import type { AttendanceStatus, PasswordResetRequest, UserRole } from "@/types/database";
 
 export interface OverviewFeedItem {
   id: string;
@@ -68,6 +69,7 @@ export function AdminOverviewClient({
   topLateComers,
   absentees,
   suspiciousAttempts,
+  resetRequests = [],
 }: {
   userRole: UserRole;
   assignedCompanyName: string | null;
@@ -88,15 +90,20 @@ export function AdminOverviewClient({
   topLateComers: { name: string; company: string; lateMinutes: number; lateCount: number }[];
   absentees: { id: string; name: string; company: string; department: string }[];
   suspiciousAttempts: SuspiciousAttemptItem[];
+  resetRequests?: PasswordResetRequest[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const isSuperAdmin = userRole === "super_admin";
   const isSupervisor = userRole === "supervisor";
   const canRunEod = canCorrectAttendanceOrLeaves(userRole);
 
   const [trendRange, setTrendRange] = useState<"7d" | "30d">(isSupervisor ? "30d" : "7d");
   const [runningEod, setRunningEod] = useState(false);
   const [realtimeActive, setRealtimeActive] = useState(false);
+  const [resolvingReq, setResolvingReq] = useState<PasswordResetRequest | null>(null);
+  const [resolvePassword, setResolvePassword] = useState("TempReset@123");
+  const [savingResolve, setSavingResolve] = useState(false);
   const refreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -160,6 +167,50 @@ export function AdminOverviewClient({
       router.refresh();
     } finally {
       setRunningEod(false);
+    }
+  };
+
+  const handleResolveResetRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resolvingReq) return;
+    setSavingResolve(true);
+    try {
+      const res = await fetch(`/api/admin/password-reset-requests/${resolvingReq.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "resolve",
+          new_password: resolvePassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Reset failed", description: data.error, type: "error" });
+        return;
+      }
+      toast({
+        title: "Password reset & resolved",
+        description: resolvingReq.matched_user_id
+          ? `New temporary password assigned to ${resolvingReq.full_name}.`
+          : `Request marked as resolved.`,
+        type: "success",
+      });
+      setResolvingReq(null);
+      router.refresh();
+    } finally {
+      setSavingResolve(false);
+    }
+  };
+
+  const handleDismissResetRequest = async (reqId: string) => {
+    const res = await fetch(`/api/admin/password-reset-requests/${reqId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "dismiss" }),
+    });
+    if (res.ok) {
+      toast({ title: "Request dismissed", type: "info" });
+      router.refresh();
     }
   };
 
@@ -425,6 +476,124 @@ export function AdminOverviewClient({
           </GlassCard>
         )}
       </div>
+
+      {/* Super Admin Exclusive: Password Reset Requests from Manager/Supervisor/Employee login */}
+      {isSuperAdmin && (
+        <GlassCard>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-indigo-500" />
+              <div>
+                <h2 className="text-sm font-bold">Password Reset Requests (Super Admin Only)</h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Requests submitted from &ldquo;Forgot Password? Contact Admin!&rdquo; on Manager &amp; Employee login
+                </p>
+              </div>
+            </div>
+            <Badge tone={resetRequests.some((r) => r.status === "pending") ? "warning" : "success"}>
+              {resetRequests.filter((r) => r.status === "pending").length} Pending
+            </Badge>
+          </div>
+
+          {resetRequests.length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-500">
+              No password reset requests submitted yet.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {resetRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white/55 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/55"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">{req.full_name}</span>
+                      <Badge tone={req.role_panel === "management" ? "violet" : "info"}>
+                        {req.role_panel === "management" ? "Manager / Supervisor" : "Employee"}
+                      </Badge>
+                      <Badge
+                        tone={
+                          req.status === "pending"
+                            ? "warning"
+                            : req.status === "resolved"
+                              ? "success"
+                              : "neutral"
+                        }
+                      >
+                        {req.status}
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      ID / Email: <span className="font-mono font-semibold">{req.identifier}</span>
+                      {req.company_name ? ` · ${req.company_name}` : ""}
+                      {req.matched_user_id ? " · Matched account" : " · Manual lookup needed"}
+                    </p>
+                    {req.reason && (
+                      <p className="text-[11px] text-slate-500">Note: {req.reason}</p>
+                    )}
+                    <p className="text-[10px] text-slate-400">
+                      Submitted {formatDateTimeInZone(req.created_at)}
+                    </p>
+                  </div>
+
+                  {req.status === "pending" && (
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setResolvePassword("TempReset@123");
+                          setResolvingReq(req);
+                        }}
+                      >
+                        Reset Password &amp; Resolve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleDismissResetRequest(req.id)}
+                      >
+                        Dismiss
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </GlassCard>
+      )}
+
+      <Modal
+        open={Boolean(resolvingReq)}
+        onClose={() => setResolvingReq(null)}
+        title={`Resolve Reset for ${resolvingReq?.full_name || "User"}`}
+        description="Assign a new temporary password. The user will see a mandatory Change Password popup on next login."
+      >
+        <form onSubmit={handleResolveResetRequest} className="space-y-3">
+          {resolvingReq?.matched_user_id ? (
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                New Temporary Password (min 8 chars)
+              </label>
+              <Input
+                required
+                minLength={8}
+                value={resolvePassword}
+                onChange={(e) => setResolvePassword(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+              No automatic account matched &ldquo;{resolvingReq?.identifier}&rdquo;. You can mark
+              this request resolved after manually updating the user in Employees or Settings.
+            </div>
+          )}
+          <Button type="submit" disabled={savingResolve} className="w-full">
+            {savingResolve ? "Applying..." : "Confirm & Mark Resolved"}
+          </Button>
+        </form>
+      </Modal>
     </div>
   );
 }

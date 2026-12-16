@@ -4,6 +4,9 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   Paintbrush,
@@ -56,8 +59,10 @@ export function AdminSettingsClient({
   const { toast } = useToast();
 
   const isSuperAdmin = profile.role === "super_admin";
+  const isPrimaryOwner = Boolean(profile.is_primary_owner);
   const canEditDesign = canEditPlatformDesign(profile.role);
   const canManageTeam = canManageTeamRoles(profile.role);
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   // Account Credentials (Profile, ID, Email, Password)
   const [fullName, setFullName] = useState(profile.full_name);
@@ -343,7 +348,11 @@ export function AdminSettingsClient({
           <div className="mb-4 flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-indigo-500" />
             <h2 className="text-base font-bold">
-              {isSuperAdmin ? "Update Super Admin Profile, ID, Email & Password" : "Update Profile & Password"}
+              {isPrimaryOwner
+                ? "Update Super Admin Profile, ID, Email & Password"
+                : isSuperAdmin
+                  ? "Update Profile, ID & Email"
+                  : "Update Profile & Staff ID"}
             </h2>
           </div>
           <form onSubmit={handleAccountSave} className="space-y-3.5">
@@ -372,18 +381,28 @@ export function AdminSettingsClient({
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">
-                  New Password (optional)
-                </label>
-                <Input
-                  type="password"
-                  minLength={8}
-                  placeholder="Min 8 chars, 1 uppercase, 1 number"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                />
-              </div>
+              {isPrimaryOwner ? (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">
+                    New Password (optional)
+                  </label>
+                  <Input
+                    type="password"
+                    minLength={8}
+                    placeholder="Min 8 chars, 1 uppercase, 1 number"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="flex items-center rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                  Self-service password resets are disabled. Contact the{" "}
+                  <strong className="mx-1 text-slate-800 dark:text-slate-200">
+                    Main Super Admin
+                  </strong>{" "}
+                  to reset your password.
+                </div>
+              )}
             </div>
             <Button type="submit" disabled={savingAccount}>
               {savingAccount ? "Saving..." : "Save Profile & Credentials"}
@@ -645,6 +664,7 @@ export function AdminSettingsClient({
                     <th className="py-2.5 pr-4">Name & Email</th>
                     <th className="py-2.5 pr-4">Role</th>
                     <th className="py-2.5 pr-4">Company Scope</th>
+                    <th className="py-2.5 pr-4">Password</th>
                     <th className="py-2.5 pr-4">Status</th>
                     <th className="py-2.5 text-right">Actions</th>
                   </tr>
@@ -687,6 +707,42 @@ export function AdminSettingsClient({
                         </td>
                         <td className="py-3 pr-4">
                           {m.company_id ? comp?.name || "Assigned Company" : "All Companies"}
+                        </td>
+                        <td className="py-3 pr-4">
+                          {m.stored_password ? (
+                            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white/70 px-2 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-800/70">
+                              <span>{revealedIds[m.id] ? m.stored_password : "••••••••"}</span>
+                              <button
+                                type="button"
+                                aria-label={revealedIds[m.id] ? "Hide password" : "Reveal password"}
+                                onClick={() =>
+                                  setRevealedIds((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
+                                }
+                                className="text-slate-400 hover:text-indigo-500 cursor-pointer"
+                              >
+                                {revealedIds[m.id] ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Copy password"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(m.stored_password || "");
+                                  toast({ title: "Password copied", type: "info" });
+                                }}
+                                className="text-slate-400 hover:text-indigo-500 cursor-pointer"
+                              >
+                                <Copy className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              {isLockedPrimary && !isPrimaryOwner ? "Protected" : "Set/Reset to view"}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 pr-4">
                           <Badge tone={m.status === "active" ? "success" : "danger"}>
@@ -801,20 +857,22 @@ export function AdminSettingsClient({
               </Select>
             </div>
           )}
-          <div>
-            <label className="mb-1 block text-xs font-semibold">
-              {editingMember
-                ? "Reset Password (optional, min 8 chars)"
-                : "Password (min 8 chars)"}
-            </label>
-            <Input
-              type="password"
-              required={!editingMember}
-              minLength={editingMember ? undefined : 8}
-              value={mPassword}
-              onChange={(e) => setMPassword(e.target.value)}
-            />
-          </div>
+          {(!editingMember || isPrimaryOwner || (profile.role === "company_admin" && editingMember.id !== profile.id)) && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                {editingMember
+                  ? "Reset Password (optional, min 8 chars)"
+                  : "Temporary Password (min 8 chars — prompt change on 1st login)"}
+              </label>
+              <Input
+                type="password"
+                required={!editingMember}
+                minLength={editingMember ? undefined : 8}
+                value={mPassword}
+                onChange={(e) => setMPassword(e.target.value)}
+              />
+            </div>
+          )}
           <Button type="submit" disabled={savingMember} className="w-full">
             {savingMember
               ? "Saving..."

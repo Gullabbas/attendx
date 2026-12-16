@@ -6,6 +6,7 @@ import { Bell, BellRing, Check } from "lucide-react";
 import { Badge, Button, EmptyState, GlassCard } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/providers/ToastProvider";
+import { formatDateTimeInZone } from "@/lib/utils";
 import type { NotificationItem } from "@/types/database";
 
 const NOTIF_PERM_EVENT = "attendx-notif-perm";
@@ -98,7 +99,7 @@ export function EmployeeNotificationsClient({
                   </div>
                   <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{n.message}</p>
                   <p suppressHydrationWarning className="mt-1 text-[11px] text-slate-400">
-                    {new Date(n.created_at).toLocaleString("en-US", { timeZone: timezone })}
+                    {formatDateTimeInZone(n.created_at, timezone)}
                   </p>
                 </div>
                 {!n.is_read && (

@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { KeyRound, UserCheck } from "lucide-react";
-import { Button, GlassCard, Input } from "@/components/ui/primitives";
-import { useToast } from "@/components/providers/ToastProvider";
+import React from "react";
+import { ShieldCheck, UserCheck } from "lucide-react";
+import { GlassCard } from "@/components/ui/primitives";
 import type { Company, EmployeeDetails, Profile } from "@/types/database";
 
 export function EmployeeProfileClient({
@@ -15,33 +14,6 @@ export function EmployeeProfileClient({
   details: EmployeeDetails | null;
   company: Company | null;
 }) {
-  const { toast } = useToast();
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const handlePasswordChange = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await fetch("/api/auth/change-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ newPassword, confirmPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast({ title: "Update failed", description: data.error, type: "error" });
-        return;
-      }
-      toast({ title: "Password updated", type: "success" });
-      setNewPassword("");
-      setConfirmPassword("");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <GlassCard className="lg:col-span-7">
@@ -49,7 +21,7 @@ export function EmployeeProfileClient({
           <UserCheck className="h-5 w-5 text-indigo-500" />
           <h1 className="text-lg font-bold">Employee Profile</h1>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 text-sm">
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
             <p className="text-xs text-slate-500">Full Name</p>
             <p className="font-semibold">{profile.full_name}</p>
@@ -86,35 +58,27 @@ export function EmployeeProfileClient({
       </GlassCard>
 
       <GlassCard className="lg:col-span-5">
-        <div className="mb-4 flex items-center gap-2">
-          <KeyRound className="h-5 w-5 text-indigo-500" />
-          <h2 className="text-lg font-bold">Change Password</h2>
+        <div className="mb-3 flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-indigo-500" />
+          <h2 className="text-lg font-bold">Password &amp; Account Security</h2>
         </div>
-        <form onSubmit={handlePasswordChange} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold">New Password</label>
-            <Input
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Confirm Password</label>
-            <Input
-              type="password"
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-          </div>
-          <Button type="submit" disabled={saving} className="w-full">
-            {saving ? "Updating..." : "Update Password"}
-          </Button>
-        </form>
+        <div className="space-y-3 rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          <p className="font-semibold text-slate-900 dark:text-white">
+            Managed by Super Admin &amp; Company Admin
+          </p>
+          <p>
+            Self-service password resets are disabled for employee accounts to prevent unauthorized
+            credential takeovers.
+          </p>
+          <p>
+            If you need a new password, contact the{" "}
+            <strong className="text-slate-900 dark:text-white">Main Super Admin</strong> or use{" "}
+            <strong className="text-slate-900 dark:text-white">
+              &ldquo;Forgot Password? Contact Admin!&rdquo;
+            </strong>{" "}
+            on the Employee login screen.
+          </p>
+        </div>
       </GlassCard>
     </div>
   );

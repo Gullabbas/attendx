@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { useTheme } from "@/components/providers/ThemeProvider";
+import { FirstLoginPasswordModal } from "@/components/auth/FirstLoginPasswordModal";
 import { IdleSessionGuard } from "./IdleSessionGuard";
 import { canViewAllCompanies } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
@@ -139,6 +140,9 @@ export function AppShell({
   return (
     <div className="min-h-screen pb-24 lg:pb-0">
       <IdleSessionGuard timeoutMinutes={timeoutMinutes} />
+      {profile.must_change_password && (
+        <FirstLoginPasswordModal userEmail={profile.email} roleLabel={roleLabel} />
+      )}
 
       {isOffline && (
         <div

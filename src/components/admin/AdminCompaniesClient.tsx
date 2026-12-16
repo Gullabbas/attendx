@@ -20,9 +20,11 @@ import {
   Input,
   Modal,
   Select,
+  Time12hInput,
 } from "@/components/ui/primitives";
 import { DynamicOfficePicker } from "@/components/map/DynamicMaps";
 import { useToast } from "@/components/providers/ToastProvider";
+import { formatClockTime12h } from "@/lib/utils";
 import type { Company, CompanyRules, Office, Shift } from "@/types/database";
 
 export interface CompanyBundle extends Company {
@@ -691,7 +693,7 @@ export function AdminCompaniesClient({
                     <div>
                       <p className="font-bold">{sh.name}</p>
                       <p className="text-[11px] text-slate-500">
-                        {sh.start_time.slice(0, 5)} – {sh.end_time.slice(0, 5)}
+                        {formatClockTime12h(sh.start_time)} – {formatClockTime12h(sh.end_time)}
                         {sh.is_overnight ? " (Overnight)" : ""}
                       </p>
                     </div>
@@ -841,14 +843,14 @@ export function AdminCompaniesClient({
             <label className="mb-1 block text-xs font-semibold">Shift Name</label>
             <Input required value={shiftName} onChange={(e) => setShiftName(e.target.value)} placeholder="e.g. Night Shift" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold">Start Time</label>
-              <Input type="time" required value={shiftStart} onChange={(e) => setShiftStart(e.target.value)} />
+              <label className="mb-1 block text-xs font-semibold">Start Time (12h)</label>
+              <Time12hInput value={shiftStart} onChange={setShiftStart} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">End Time</label>
-              <Input type="time" required value={shiftEnd} onChange={(e) => setShiftEnd(e.target.value)} />
+              <label className="mb-1 block text-xs font-semibold">End Time (12h)</label>
+              <Time12hInput value={shiftEnd} onChange={setShiftEnd} />
             </div>
           </div>
           <div>

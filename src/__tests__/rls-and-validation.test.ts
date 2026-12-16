@@ -7,8 +7,11 @@ import {
   changePasswordSchema,
   createTeamMemberSchema,
   loginSchema,
+  passwordResetRequestSchema,
   updateAdminAccountSchema,
 } from "@/lib/validation/schemas";
+import { encryptVaultPassword, decryptVaultPassword } from "@/lib/crypto/password-vault";
+import { formatClockTime12h } from "@/lib/utils";
 import {
   canAccessAdminPath,
   canEditPlatformDesign,
@@ -175,5 +178,33 @@ describe("RLS SQL Migrations & Zod Validation", () => {
         accessPanel: "employee",
       }).success
     ).toBe(true);
+  });
+
+  it("formats 24h clock strings to 12-hour AM/PM, validates reset requests, and encrypts vault passwords", () => {
+    expect(formatClockTime12h("14:00:00")).toBe("02:00 PM");
+    expect(formatClockTime12h("09:00")).toBe("09:00 AM");
+    expect(formatClockTime12h("00:15")).toBe("12:15 AM");
+    expect(formatClockTime12h("12:30")).toBe("12:30 PM");
+
+    const cipher = encryptVaultPassword("SecretPass@99");
+    expect(cipher).toBeTruthy();
+    expect(cipher).not.toContain("SecretPass@99");
+    expect(decryptVaultPassword(cipher)).toBe("SecretPass@99");
+
+    expect(
+      passwordResetRequestSchema.safeParse({
+        full_name: "Ali Raza",
+        identifier: "AAA-101",
+        role_panel: "employee",
+      }).success
+    ).toBe(true);
+
+    expect(
+      passwordResetRequestSchema.safeParse({
+        full_name: "Admin User",
+        identifier: "admin@attendx.app",
+        role_panel: "admin",
+      }).success
+    ).toBe(false);
   });
 });

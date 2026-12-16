@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApiAuth, writeAuditLog } from "@/lib/auth/session";
 import { isPortalRole } from "@/lib/auth/roles";
+import { encryptVaultPassword } from "@/lib/crypto/password-vault";
 import { changePasswordSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: NextRequest) {
@@ -10,6 +11,17 @@ export async function POST(request: NextRequest) {
   if (auth.errorResponse) return auth.errorResponse;
 
   try {
+    // Only allow self password updates on first-login mandatory setup OR for the Main Primary Super Admin
+    if (!auth.ctx.profile.must_change_password && !auth.ctx.profile.is_primary_owner) {
+      return NextResponse.json(
+        {
+          error:
+            "Self-service password changes are disabled. Please contact the Main Super Admin to reset your password.",
+        },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const parsed = changePasswordSchema.safeParse(body);
     if (!parsed.success) {
@@ -31,7 +43,10 @@ export async function POST(request: NextRequest) {
     const admin = createAdminClient();
     await admin
       .from("profiles")
-      .update({ must_change_password: false })
+      .update({
+        must_change_password: false,
+        encrypted_password_vault: encryptVaultPassword(parsed.data.newPassword),
+      })
       .eq("id", auth.ctx.userId);
 
     await writeAuditLog({

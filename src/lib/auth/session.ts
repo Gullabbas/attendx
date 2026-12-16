@@ -42,6 +42,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     const company = Array.isArray(rawCompany) ? rawCompany[0] || null : rawCompany || null;
     const profileObj = { ...(profileRow as Record<string, unknown>) };
     delete profileObj.company;
+    delete profileObj.encrypted_password_vault;
 
     return {
       userId: user.id,
@@ -67,9 +68,7 @@ export async function requirePageAuth(options?: {
     redirect("/login?error=account_inactive");
   }
 
-  if (ctx.profile.must_change_password && !options?.allowPasswordChangePending) {
-    redirect("/change-password");
-  }
+  // First-login password setup is presented via the blocking FirstLoginPasswordModal popup inside AppShell
 
   const portalUser = isPortalRole(ctx.profile.role);
 

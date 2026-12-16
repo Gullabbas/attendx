@@ -245,3 +245,16 @@ export const platformSettingsSchema = z.object({
   enable_animations: z.boolean(),
   login_bg_style: z.enum(["mesh", "aurora", "minimal"]),
 });
+
+export const passwordResetRequestSchema = z.object({
+  full_name: z.string().trim().min(2, "Please enter your full name.").max(120),
+  identifier: z.string().trim().min(2, "Please enter your email or Staff ID.").max(160),
+  role_panel: z.enum(["management", "employee"]),
+  company_name: z.string().trim().max(120).optional().nullable(),
+  reason: z.string().trim().max(400).optional().nullable(),
+});
+
+export const resolvePasswordResetRequestSchema = z.object({
+  action: z.enum(["resolve", "dismiss"]),
+  new_password: z.string().min(8, "Password must be at least 8 characters.").optional(),
+});

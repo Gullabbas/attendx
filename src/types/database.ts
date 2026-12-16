@@ -95,6 +95,7 @@ export interface Profile {
   status: EmployeeStatus;
   must_change_password: boolean;
   is_primary_owner?: boolean;
+  stored_password?: string | null;
   theme_preference: "light" | "dark" | "system";
   last_active_at: string | null;
   created_at: string;
@@ -222,5 +223,19 @@ export interface AuditLog {
   entity_type: string;
   entity_id: string | null;
   details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PasswordResetRequest {
+  id: string;
+  identifier: string;
+  full_name: string;
+  role_panel: "management" | "employee";
+  company_name: string | null;
+  reason: string | null;
+  matched_user_id: string | null;
+  status: "pending" | "resolved" | "dismissed";
+  resolved_by: string | null;
+  resolved_at: string | null;
   created_at: string;
 }

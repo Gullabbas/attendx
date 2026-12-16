@@ -36,8 +36,48 @@ export function formatTimeInZone(isoString: string | null | undefined, timeZone 
       hour12: true,
     }).format(new Date(isoString));
   } catch {
-    return new Date(isoString).toLocaleTimeString();
+    return new Date(isoString).toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
   }
+}
+
+export function formatDateTimeInZone(
+  isoString: string | null | undefined,
+  timeZone = "Asia/Karachi"
+): string {
+  if (!isoString) return "—";
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(new Date(isoString));
+  } catch {
+    return new Date(isoString).toLocaleString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  }
+}
+
+export function formatClockTime12h(timeStr: string | null | undefined): string {
+  if (!timeStr) return "—";
+  const match = timeStr.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return timeStr;
+  const rawHour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (Number.isNaN(rawHour) || Number.isNaN(minute)) return timeStr;
+  const period = rawHour >= 12 ? "PM" : "AM";
+  const hour12 = rawHour % 12 === 0 ? 12 : rawHour % 12;
+  return `${String(hour12).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${period}`;
 }
 
 export function formatDateInZone(isoOrDate: string | null | undefined, timeZone = "Asia/Karachi"): string {

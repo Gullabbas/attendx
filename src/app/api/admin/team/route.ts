@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApiRoles, writeAuditLog } from "@/lib/auth/session";
+import { decryptVaultPassword, encryptVaultPassword } from "@/lib/crypto/password-vault";
 import { createTeamMemberSchema } from "@/lib/validation/schemas";
 
 export async function GET() {
@@ -11,7 +12,7 @@ export async function GET() {
   let query = admin
     .from("profiles")
     .select(
-      "id, role, company_id, full_name, email, employee_code, status, is_primary_owner, must_change_password, created_at, company:companies(id, name)"
+      "id, role, company_id, full_name, email, employee_code, status, is_primary_owner, must_change_password, created_at, encrypted_password_vault, company:companies(id, name)"
     )
     .in("role", ["super_admin", "company_admin", "manager", "supervisor"])
     .order("created_at", { ascending: true });
@@ -24,7 +25,20 @@ export async function GET() {
 
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ members: data || [] });
+
+  const sanitized = (data || []).map((row) => {
+    const { encrypted_password_vault, ...rest } = row as typeof row & {
+      encrypted_password_vault?: string | null;
+    };
+    const canSee =
+      !row.is_primary_owner || Boolean(auth.ctx.profile.is_primary_owner);
+    return {
+      ...rest,
+      stored_password: canSee ? decryptVaultPassword(encrypted_password_vault) : null,
+    };
+  });
+
+  return NextResponse.json({ members: sanitized });
 }
 
 export async function POST(request: NextRequest) {
@@ -96,9 +110,10 @@ export async function POST(request: NextRequest) {
         email,
         status: "active",
         is_primary_owner: false,
-        must_change_password: false,
+        must_change_password: true,
+        encrypted_password_vault: encryptVaultPassword(input.temporary_password),
       })
-      .select("*, company:companies(id, name)")
+      .select("id, role, company_id, full_name, email, employee_code, status, is_primary_owner, must_change_password, created_at, company:companies(id, name)")
       .single();
 
     if (profErr) {

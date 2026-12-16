@@ -2,6 +2,7 @@ import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveEffectiveCompanyId } from "@/lib/admin/queries";
 import { Badge, GlassCard } from "@/components/ui/primitives";
+import { formatDateTimeInZone } from "@/lib/utils";
 import { Bell, ShieldCheck } from "lucide-react";
 
 export default async function AdminNotificationsPage({
@@ -60,7 +61,7 @@ export default async function AdminNotificationsPage({
                   <p className="font-bold">{n.title}</p>
                   <p className="mt-0.5 text-slate-600 dark:text-slate-300">{n.message}</p>
                   <p className="mt-1 text-[10px] text-slate-400">
-                    {new Date(n.created_at).toLocaleString()}
+                    {formatDateTimeInZone(n.created_at)}
                   </p>
                 </div>
               ))
@@ -87,7 +88,7 @@ export default async function AdminNotificationsPage({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Badge tone="violet">{a.action}</Badge>
                       <span className="font-mono text-[10px] text-slate-400">
-                        {new Date(a.created_at).toLocaleString()}
+                        {formatDateTimeInZone(a.created_at)}
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">

@@ -5,6 +5,7 @@ import {
   requireApiEmployeeManager,
   writeAuditLog,
 } from "@/lib/auth/session";
+import { encryptVaultPassword } from "@/lib/crypto/password-vault";
 import { updateEmployeeSchema } from "@/lib/validation/schemas";
 
 export async function PATCH(
@@ -51,11 +52,18 @@ export async function PATCH(
   }
 
   if (input.reset_password) {
+    if (auth.ctx.profile.role !== "super_admin" && auth.ctx.profile.role !== "company_admin") {
+      return NextResponse.json(
+        { error: "Only Super Admin or Admin can reset passwords." },
+        { status: 403 }
+      );
+    }
     const { error: pwErr } = await admin.auth.admin.updateUserById(id, {
       password: input.reset_password,
     });
     if (pwErr) return NextResponse.json({ error: pwErr.message }, { status: 400 });
     profileUpdates.must_change_password = true;
+    profileUpdates.encrypted_password_vault = encryptVaultPassword(input.reset_password);
   }
 
   if (Object.keys(profileUpdates).length > 0) {

@@ -21,7 +21,12 @@ import { AnimatedCheckmark } from "./AnimatedCheckmark";
 import { useToast } from "@/components/providers/ToastProvider";
 import { findNearestOffice, validateGpsAccuracy } from "@/lib/attendance/geo";
 import { getClientDeviceMetadata } from "@/lib/attendance/device";
-import { formatDistance, formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
+import {
+  formatClockTime12h,
+  formatDistance,
+  formatMinutesAsHours,
+  formatTimeInZone,
+} from "@/lib/utils";
 import type {
   AttendanceRecord,
   Company,
@@ -460,8 +465,10 @@ export function CheckInDashboardClient({
                 </div>
                 <p className="mt-1 text-sm font-bold">{shift?.name || "Standard Shift"}</p>
                 <p className="text-xs text-slate-500">
-                  {shift ? `${shift.start_time.slice(0, 5)} – ${shift.end_time.slice(0, 5)}` : "09:00 – 18:00"} ·{" "}
-                  Grace {shift?.grace_minutes ?? rules?.grace_period_minutes ?? 15}m
+                  {shift
+                    ? `${formatClockTime12h(shift.start_time)} – ${formatClockTime12h(shift.end_time)}`
+                    : "09:00 AM – 06:00 PM"}{" "}
+                  · Grace {shift?.grace_minutes ?? rules?.grace_period_minutes ?? 15}m
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200/70 bg-white/50 p-3 dark:border-slate-800 dark:bg-slate-900/50">

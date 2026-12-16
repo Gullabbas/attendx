@@ -114,10 +114,15 @@ export async function proxy(request: NextRequest) {
   const portalUser = isPortalRole(role);
 
   if (profile.must_change_password) {
-    if (pathname !== "/change-password") {
-      return NextResponse.redirect(new URL("/change-password", request.url));
+    // Allow staying on /admin or /employee so AppShell displays the blocking FirstLoginPasswordModal popup
+    if (pathname === "/login" || pathname === "/") {
+      return NextResponse.redirect(new URL(portalUser ? "/admin" : "/employee", request.url));
     }
     return response;
+  }
+
+  if (pathname === "/change-password") {
+    return NextResponse.redirect(new URL(portalUser ? "/admin" : "/employee", request.url));
   }
 
   if (pathname === "/login" || pathname === "/") {

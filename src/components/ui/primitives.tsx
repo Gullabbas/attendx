@@ -101,6 +101,66 @@ export function Select({
   );
 }
 
+export function Time12hInput({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (hhmm24: string) => void;
+  className?: string;
+}) {
+  const [rawH = "09", rawM = "00"] = value.split(":");
+  const h24 = Number(rawH) || 0;
+  const m = String(Number(rawM) || 0).padStart(2, "0");
+  const period: "AM" | "PM" = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+
+  const emit = (nextH12: number, nextMin: string, nextPeriod: "AM" | "PM") => {
+    let next24 = nextH12 % 12;
+    if (nextPeriod === "PM") next24 += 12;
+    onChange(`${String(next24).padStart(2, "0")}:${nextMin}`);
+  };
+
+  return (
+    <div className={cn("grid grid-cols-3 gap-1.5", className)}>
+      <Select
+        aria-label="Hour"
+        value={String(h12)}
+        onChange={(e) => emit(Number(e.target.value), m, period)}
+        className="px-2 text-center"
+      >
+        {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((hr) => (
+          <option key={hr} value={String(hr)}>
+            {String(hr).padStart(2, "0")}
+          </option>
+        ))}
+      </Select>
+      <Select
+        aria-label="Minute"
+        value={m}
+        onChange={(e) => emit(h12, e.target.value, period)}
+        className="px-2 text-center"
+      >
+        {["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"].map((min) => (
+          <option key={min} value={min}>
+            {min}
+          </option>
+        ))}
+      </Select>
+      <Select
+        aria-label="AM or PM"
+        value={period}
+        onChange={(e) => emit(h12, m, e.target.value as "AM" | "PM")}
+        className="px-2 text-center font-semibold"
+      >
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </Select>
+    </div>
+  );
+}
+
 export function Textarea({
   className,
   ...props

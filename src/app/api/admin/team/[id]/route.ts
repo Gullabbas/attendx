@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApiRoles, writeAuditLog } from "@/lib/auth/session";
+import { encryptVaultPassword } from "@/lib/crypto/password-vault";
 import { updateTeamMemberSchema } from "@/lib/validation/schemas";
 
 export async function PATCH(
@@ -105,7 +106,24 @@ export async function PATCH(
     profileUpdates.email = input.email.toLowerCase();
   }
   if (input.reset_password && input.reset_password.length >= 8) {
+    if (id === auth.ctx.userId && !auth.ctx.profile.is_primary_owner) {
+      return NextResponse.json(
+        {
+          error:
+            "Only the Main Super Admin can reset your own password. Please contact the Main Super Admin.",
+        },
+        { status: 403 }
+      );
+    }
+    if (!auth.ctx.profile.is_primary_owner && (existing.role === "super_admin" || existing.role === "company_admin")) {
+      return NextResponse.json(
+        { error: "Only the Main Super Admin can reset Admin or Super Admin passwords." },
+        { status: 403 }
+      );
+    }
     authUpdates.password = input.reset_password;
+    profileUpdates.must_change_password = true;
+    profileUpdates.encrypted_password_vault = encryptVaultPassword(input.reset_password);
   }
 
   if (Object.keys(authUpdates).length > 0) {

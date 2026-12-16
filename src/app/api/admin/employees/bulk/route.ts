@@ -6,6 +6,7 @@ import {
   requireApiEmployeeManager,
   writeAuditLog,
 } from "@/lib/auth/session";
+import { encryptVaultPassword } from "@/lib/crypto/password-vault";
 import { createEmployeeSchema } from "@/lib/validation/schemas";
 
 const bulkSchema = z.object({
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
       employee_code: row.employee_code || null,
       status: "active",
       must_change_password: true,
+      encrypted_password_vault: encryptVaultPassword(row.temporary_password),
     });
 
     if (profErr) {

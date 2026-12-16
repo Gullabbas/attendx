@@ -7,6 +7,7 @@ import {
   writeAuditLog,
 } from "@/lib/auth/session";
 import { canViewEmployeeSalary } from "@/lib/auth/roles";
+import { decryptVaultPassword, encryptVaultPassword } from "@/lib/crypto/password-vault";
 import { createEmployeeSchema } from "@/lib/validation/schemas";
 
 export async function GET(request: NextRequest) {
@@ -44,15 +45,23 @@ export async function GET(request: NextRequest) {
     (rulesRows || []).map((r) => [r.company_id, r.show_salary_to_manager ?? true])
   );
 
+  const canViewPasswords =
+    auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "company_admin";
+
   const sanitized = (data || []).map((emp) => {
+    const rawEmp = emp as typeof emp & { encrypted_password_vault?: string | null };
+    const { encrypted_password_vault, ...empRest } = rawEmp;
+    const storedPassword = canViewPasswords ? decryptVaultPassword(encrypted_password_vault) : null;
+
     const allowed = canViewEmployeeSalary(
       auth.ctx.profile.role,
       salaryVisibleMap.get(emp.company_id) ?? true
     );
-    if (allowed) return emp;
+    const baseEmp = { ...empRest, stored_password: storedPassword };
+    if (allowed) return baseEmp;
     if (Array.isArray(emp.employee_details)) {
       return {
-        ...emp,
+        ...baseEmp,
         employee_details: emp.employee_details.map((d: Record<string, unknown>) => ({
           ...d,
           monthly_salary: undefined,
@@ -61,11 +70,11 @@ export async function GET(request: NextRequest) {
     }
     if (emp.employee_details) {
       return {
-        ...emp,
+        ...baseEmp,
         employee_details: { ...emp.employee_details, monthly_salary: undefined },
       };
     }
-    return emp;
+    return baseEmp;
   });
 
   return NextResponse.json({ employees: sanitized });
@@ -125,6 +134,7 @@ export async function POST(request: NextRequest) {
       avatar_url: input.avatar_url || null,
       status: "active",
       must_change_password: true,
+      encrypted_password_vault: encryptVaultPassword(input.temporary_password),
     });
 
     if (profileError) {
