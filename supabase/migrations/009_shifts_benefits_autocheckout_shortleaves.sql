@@ -60,14 +60,14 @@ CREATE POLICY "Admins manage employee benefits"
   USING (
     public.is_super_admin()
     OR (
-      public.auth_user_role() = 'company_admin'
+      public.auth_role() = 'company_admin'
       AND public.can_access_company(company_id)
     )
   )
   WITH CHECK (
     public.is_super_admin()
     OR (
-      public.auth_user_role() = 'company_admin'
+      public.auth_role() = 'company_admin'
       AND public.can_access_company(company_id)
     )
   );
@@ -76,7 +76,7 @@ DROP POLICY IF EXISTS "Managers and supervisors read scoped benefits" ON public.
 CREATE POLICY "Managers and supervisors read scoped benefits"
   ON public.employee_benefits FOR SELECT
   USING (
-    public.auth_user_role() IN ('manager', 'supervisor')
+    public.auth_role() IN ('manager', 'supervisor')
     AND public.can_access_company(company_id)
   );
 
