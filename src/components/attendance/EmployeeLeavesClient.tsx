@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, Palmtree } from "lucide-react";
+import { CalendarPlus, Clock, Palmtree } from "lucide-react";
 import {
   Badge,
   Button,
@@ -11,35 +11,57 @@ import {
   Input,
   Select,
   Textarea,
+  Time12hInput,
 } from "@/components/ui/primitives";
 import { useToast } from "@/components/providers/ToastProvider";
+import { isEmployeeInProbation } from "@/lib/attendance/benefits";
+import { formatClockTime12h } from "@/lib/utils";
 import type { LeaveRequest, LeaveType } from "@/types/database";
 
 export function EmployeeLeavesClient({
   leaveTypes,
   leaves,
+  joiningDate = null,
+  probationMonths = 3,
+  minFullDayHours = 8,
 }: {
   leaveTypes: LeaveType[];
   leaves: LeaveRequest[];
+  joiningDate?: string | null;
+  probationMonths?: number;
+  minFullDayHours?: number;
 }) {
   const router = useRouter();
   const { toast } = useToast();
 
+  const [leaveMode, setLeaveMode] = useState<"full_day" | "short_leave">("full_day");
   const [leaveTypeId, setLeaveTypeId] = useState(leaveTypes[0]?.id || "");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [shortHours, setShortHours] = useState("1");
+  const [shortStartTime, setShortStartTime] = useState("19:00");
+  const [shortEndTime, setShortEndTime] = useState("20:00");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const usedByType = useMemo(() => {
     const map = new Map<string, number>();
     for (const l of leaves) {
-      if (l.status === "approved") {
+      if (l.status === "approved" && !l.is_probation_unpaid) {
         map.set(l.leave_type_id, (map.get(l.leave_type_id) || 0) + Number(l.days_count));
       }
     }
     return map;
   }, [leaves]);
+
+  const selectedLeaveType = leaveTypes.find((lt) => lt.id === leaveTypeId);
+  const selectedRemaining = selectedLeaveType
+    ? Math.max(0, selectedLeaveType.annual_quota - (usedByType.get(selectedLeaveType.id) || 0))
+    : 0;
+  const probation = isEmployeeInProbation(joiningDate, probationMonths, startDate || new Date());
+  const shortDayFraction = Number((Number(shortHours || 1) / Math.max(1, minFullDayHours)).toFixed(3));
+  const shortWillDeductSalary =
+    probation.inProbation || !(selectedLeaveType?.is_paid ?? true) || selectedRemaining < shortDayFraction;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,8 +72,12 @@ export function EmployeeLeavesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           leave_type_id: leaveTypeId,
+          leave_mode: leaveMode,
           start_date: startDate,
-          end_date: endDate,
+          end_date: leaveMode === "short_leave" ? startDate : endDate,
+          short_leave_hours: leaveMode === "short_leave" ? Number(shortHours) : null,
+          short_leave_start_time: leaveMode === "short_leave" ? shortStartTime : null,
+          short_leave_end_time: leaveMode === "short_leave" ? shortEndTime : null,
           reason,
         }),
       });
@@ -60,9 +86,11 @@ export function EmployeeLeavesClient({
         toast({ title: "Request failed", description: data.error, type: "error" });
         return;
       }
-      toast({ title: "Leave submitted", description: "Sent to your admin for approval.", type: "success" });
-      setStartDate("");
-      setEndDate("");
+      toast({
+        title: leaveMode === "short_leave" ? "Short leave submitted" : "Leave submitted",
+        description: "Sent to your admin for approval.",
+        type: "success",
+      });
       setReason("");
       router.refresh();
     } finally {
@@ -97,7 +125,7 @@ export function EmployeeLeavesClient({
       <div className="grid gap-3 sm:grid-cols-3">
         {leaveTypes.map((lt) => {
           const used = usedByType.get(lt.id) || 0;
-          const remaining = Math.max(0, lt.annual_quota - used);
+          const remaining = Math.max(0, Number((lt.annual_quota - used).toFixed(2)));
           return (
             <GlassCard key={lt.id} className="p-4">
               <div className="flex items-center justify-between">
@@ -118,10 +146,37 @@ export function EmployeeLeavesClient({
 
       <div className="grid gap-6 lg:grid-cols-12">
         <GlassCard className="lg:col-span-5">
-          <div className="mb-4 flex items-center gap-2">
-            <CalendarPlus className="h-4 w-4 text-indigo-500" />
-            <h2 className="text-base font-bold">Request Leave</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarPlus className="h-4 w-4 text-indigo-500" />
+              <h2 className="text-base font-bold">Request Leave</h2>
+            </div>
+            <div className="inline-flex rounded-xl border border-slate-200/70 p-0.5 text-[11px] dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setLeaveMode("full_day")}
+                className={`rounded-lg px-2.5 py-1 font-semibold cursor-pointer ${
+                  leaveMode === "full_day"
+                    ? "brand-gradient text-white shadow"
+                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                Full Day
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeaveMode("short_leave")}
+                className={`rounded-lg px-2.5 py-1 font-semibold cursor-pointer ${
+                  leaveMode === "short_leave"
+                    ? "brand-gradient text-white shadow"
+                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                Short Leave (Hourly)
+              </button>
+            </div>
           </div>
+
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="mb-1 block text-xs font-semibold">Leave Type</label>
@@ -133,26 +188,77 @@ export function EmployeeLeavesClient({
                 ))}
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Start Date</label>
-                <Input
-                  type="date"
-                  required
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                />
+
+            {leaveMode === "full_day" ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Start Date</label>
+                  <Input
+                    type="date"
+                    required
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">End Date</label>
+                  <Input
+                    type="date"
+                    required
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">End Date</label>
-                <Input
-                  type="date"
-                  required
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">Date</label>
+                    <Input
+                      type="date"
+                      required
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">Short Leave Hours</label>
+                    <Select value={shortHours} onChange={(e) => setShortHours(e.target.value)}>
+                      <option value="0.5">0.5 Hour (30 mins)</option>
+                      <option value="1">1 Hour</option>
+                      <option value="1.5">1.5 Hours</option>
+                      <option value="2">2 Hours</option>
+                      <option value="3">3 Hours</option>
+                      <option value="4">4 Hours (Half Shift)</option>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">From Time (12h)</label>
+                    <Time12hInput value={shortStartTime} onChange={setShortStartTime} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">To Time (12h)</label>
+                    <Time12hInput value={shortEndTime} onChange={setShortEndTime} />
+                  </div>
+                </div>
+                <div
+                  className={`rounded-xl border p-2.5 text-[11px] leading-relaxed ${
+                    shortWillDeductSalary
+                      ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  {shortWillDeductSalary
+                    ? probation.inProbation
+                      ? `Probation active: ${shortHours}h will be deducted from your hourly salary.`
+                      : `No paid leave quota left (or unpaid type): ${shortHours}h will deduct from salary.`
+                    : `Post-probation Paid Leave: ${shortHours}h (${shortDayFraction} day) will be deducted from Paid Leave balance with zero salary cut.`}
+                </div>
               </div>
-            </div>
+            )}
             <div>
               <label className="mb-1 block text-xs font-semibold">Reason</label>
               <Textarea
@@ -195,12 +301,25 @@ export function EmployeeLeavesClient({
                     className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white/50 p-3.5 dark:border-slate-800 dark:bg-slate-900/50"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold">{lt?.name || "Leave"}</span>
+                        {l.leave_mode === "short_leave" && (
+                          <Badge tone="info">
+                            <Clock className="h-3 w-3" />
+                            Short Leave · {l.short_leave_hours || 1}h
+                          </Badge>
+                        )}
                         <Badge tone={tone}>{l.status}</Badge>
+                        {l.is_probation_unpaid && <Badge tone="warning">Salary Deducted</Badge>}
                       </div>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        {l.start_date} to {l.end_date} ({l.days_count} day(s))
+                        {l.leave_mode === "short_leave"
+                          ? `${l.start_date} · ${
+                              l.short_leave_start_time
+                                ? `${formatClockTime12h(l.short_leave_start_time)} – ${formatClockTime12h(l.short_leave_end_time)}`
+                                : `${l.short_leave_hours || 1}h`
+                            } (${l.days_count} day eq.)`
+                          : `${l.start_date} to ${l.end_date} (${l.days_count} day(s))`}
                       </p>
                       <p className="mt-1 text-xs">{l.reason}</p>
                       {l.review_note && (

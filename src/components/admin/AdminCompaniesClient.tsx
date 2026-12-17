@@ -7,6 +7,7 @@ import {
   Clock,
   LocateFixed,
   MapPin,
+  Pencil,
   Plus,
   Save,
   Settings2,
@@ -75,11 +76,14 @@ export function AdminCompaniesClient({
 
   // Shift modal
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
+  const [editingShiftId, setEditingShiftId] = useState<string | null>(null);
   const [shiftName, setShiftName] = useState("");
   const [shiftStart, setShiftStart] = useState("09:00");
   const [shiftEnd, setShiftEnd] = useState("18:00");
   const [shiftOvernight, setShiftOvernight] = useState(false);
   const [shiftGrace, setShiftGrace] = useState("15");
+  const [shiftDefault, setShiftDefault] = useState(false);
+  const [savingShift, setSavingShift] = useState(false);
 
   // Rules form state
   const [rulesDraft, setRulesDraft] = useState<Partial<CompanyRules>>({});
@@ -272,30 +276,69 @@ export function AdminCompaniesClient({
     }
   };
 
-  const handleCreateShift = async (e: React.FormEvent) => {
+  const openCreateShift = () => {
+    setEditingShiftId(null);
+    setShiftName("");
+    setShiftStart("09:00");
+    setShiftEnd("18:00");
+    setShiftOvernight(false);
+    setShiftGrace("15");
+    setShiftDefault(false);
+    setShiftModalOpen(true);
+  };
+
+  const openEditShift = (sh: Shift) => {
+    setEditingShiftId(sh.id);
+    setShiftName(sh.name);
+    setShiftStart(sh.start_time.slice(0, 5));
+    setShiftEnd(sh.end_time.slice(0, 5));
+    setShiftOvernight(Boolean(sh.is_overnight));
+    setShiftGrace(sh.grace_minutes !== null && sh.grace_minutes !== undefined ? String(sh.grace_minutes) : "");
+    setShiftDefault(Boolean(sh.is_default));
+    setShiftModalOpen(true);
+  };
+
+  const handleSaveShift = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCompany) return;
-    const res = await fetch("/api/admin/shifts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    setSavingShift(true);
+    try {
+      const payload = {
         company_id: activeCompany.id,
         name: shiftName,
         start_time: shiftStart,
         end_time: shiftEnd,
         is_overnight: shiftOvernight,
         grace_minutes: shiftGrace ? Number(shiftGrace) : null,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      toast({ title: "Shift error", description: data.error, type: "error" });
-      return;
+        is_default: shiftDefault,
+      };
+      const res = editingShiftId
+        ? await fetch(`/api/admin/shifts/${editingShiftId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch("/api/admin/shifts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Shift error", description: data.error, type: "error" });
+        return;
+      }
+      toast({
+        title: editingShiftId ? "Shift updated" : "Shift created",
+        type: "success",
+      });
+      setShiftModalOpen(false);
+      setEditingShiftId(null);
+      setShiftName("");
+      router.refresh();
+    } finally {
+      setSavingShift(false);
     }
-    toast({ title: "Shift created", type: "success" });
-    setShiftModalOpen(false);
-    setShiftName("");
-    router.refresh();
   };
 
   const handleConfirmDelete = async () => {
@@ -679,7 +722,7 @@ export function AdminCompaniesClient({
                   <Clock className="h-4 w-4 text-indigo-500" />
                   <h3 className="text-base font-bold">Shifts</h3>
                 </div>
-                <Button size="sm" onClick={() => setShiftModalOpen(true)}>
+                <Button size="sm" onClick={openCreateShift}>
                   <Plus className="h-4 w-4" />
                   Add Shift
                 </Button>
@@ -691,19 +734,34 @@ export function AdminCompaniesClient({
                     className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-white/50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/50"
                   >
                     <div>
-                      <p className="font-bold">{sh.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold">{sh.name}</p>
+                        {sh.is_default && <Badge tone="info">Default</Badge>}
+                      </div>
                       <p className="text-[11px] text-slate-500">
                         {formatClockTime12h(sh.start_time)} – {formatClockTime12h(sh.end_time)}
                         {sh.is_overnight ? " (Overnight)" : ""}
                       </p>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setDeleteTarget({ type: "shift", id: sh.id, name: sh.name })}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEditShift(sh)}
+                        title="Edit Shift"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setDeleteTarget({ type: "shift", id: sh.id, name: sh.name })}
+                        title="Delete Shift"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -837,11 +895,18 @@ export function AdminCompaniesClient({
       </Modal>
 
       {/* Shift Modal */}
-      <Modal open={shiftModalOpen} onClose={() => setShiftModalOpen(false)} title="Create Shift">
-        <form onSubmit={handleCreateShift} className="space-y-3.5">
+      <Modal
+        open={shiftModalOpen}
+        onClose={() => {
+          setShiftModalOpen(false);
+          setEditingShiftId(null);
+        }}
+        title={editingShiftId ? "Edit Shift" : "Create Shift"}
+      >
+        <form onSubmit={handleSaveShift} className="space-y-3.5">
           <div>
             <label className="mb-1 block text-xs font-semibold">Shift Name</label>
-            <Input required value={shiftName} onChange={(e) => setShiftName(e.target.value)} placeholder="e.g. Night Shift" />
+            <Input required value={shiftName} onChange={(e) => setShiftName(e.target.value)} placeholder="e.g. Morning Shift" />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -857,16 +922,26 @@ export function AdminCompaniesClient({
             <label className="mb-1 block text-xs font-semibold">Grace Period Override (mins)</label>
             <Input type="number" min={0} max={180} value={shiftGrace} onChange={(e) => setShiftGrace(e.target.value)} />
           </div>
-          <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={shiftOvernight}
-              onChange={(e) => setShiftOvernight(e.target.checked)}
-            />
-            Overnight / crosses midnight
-          </label>
-          <Button type="submit" className="w-full">
-            Create Shift
+          <div className="flex flex-wrap gap-4 text-xs">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={shiftOvernight}
+                onChange={(e) => setShiftOvernight(e.target.checked)}
+              />
+              Overnight / crosses midnight
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={shiftDefault}
+                onChange={(e) => setShiftDefault(e.target.checked)}
+              />
+              Default company shift
+            </label>
+          </div>
+          <Button type="submit" disabled={savingShift} className="w-full">
+            {savingShift ? "Saving..." : editingShiftId ? "Save Shift Changes" : "Create Shift"}
           </Button>
         </form>
       </Modal>

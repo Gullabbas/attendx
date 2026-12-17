@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CalendarCheck2, Check, X } from "lucide-react";
 import { Badge, Button, EmptyState, GlassCard, Input } from "@/components/ui/primitives";
 import { useToast } from "@/components/providers/ToastProvider";
+import { formatClockTime12h } from "@/lib/utils";
 import type { LeaveRequest } from "@/types/database";
 
 export interface AdminLeaveRow extends LeaveRequest {
@@ -79,10 +80,21 @@ export function AdminLeavesClient({ leaves }: { leaves: AdminLeaveRow[] }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold">{prof?.full_name || "Employee"}</span>
                       <Badge tone="info">{comp?.name || "—"}</Badge>
+                      {l.leave_mode === "short_leave" && (
+                        <Badge tone="violet">Short Leave ({l.short_leave_hours || 1}h)</Badge>
+                      )}
+                      {l.is_probation_unpaid && <Badge tone="warning">Unpaid / Probation</Badge>}
                       <Badge tone={tone}>{l.status}</Badge>
                     </div>
                     <p className="mt-1 text-xs font-semibold text-indigo-500">
-                      {lt?.name || "Leave"} · {l.start_date} → {l.end_date} ({l.days_count} day(s))
+                      {lt?.name || "Leave"} ·{" "}
+                      {l.leave_mode === "short_leave"
+                        ? `${l.start_date} · ${
+                            l.short_leave_start_time
+                              ? `${formatClockTime12h(l.short_leave_start_time)} – ${formatClockTime12h(l.short_leave_end_time)}`
+                              : `${l.short_leave_hours || 1}h`
+                          } (${l.days_count} day eq.)`
+                        : `${l.start_date} → ${l.end_date} (${l.days_count} day(s))`}
                     </p>
                     <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{l.reason}</p>
                   </div>

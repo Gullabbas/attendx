@@ -7,6 +7,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Gift,
   KeyRound,
   Plus,
   Search,
@@ -32,12 +33,18 @@ import {
 import { EmployeeMonthlyChart } from "@/components/charts/AdminCharts";
 import { useToast } from "@/components/providers/ToastProvider";
 import { canViewEmployeeSalary } from "@/lib/auth/roles";
-import { calculateMonthlySalary, formatCurrency } from "@/lib/attendance/salary";
+import { evaluateEmployeeBenefit, isEmployeeInProbation } from "@/lib/attendance/benefits";
+import {
+  calculateMonthlySalary,
+  formatCurrency,
+  type LeaveWithPaidFlag,
+} from "@/lib/attendance/salary";
 import { formatDateInZone, formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
 import type {
   AttendanceRecord,
   Company,
   CompanyRules,
+  EmployeeBenefit,
   EmployeeDetails,
   Holiday,
   Office,
@@ -56,7 +63,12 @@ export interface AdminEmployeeRow extends Profile {
 
 type RuleLite = Pick<
   CompanyRules,
-  "company_id" | "min_full_day_hours" | "weekly_off_days" | "show_salary_to_manager" | "salary_currency"
+  | "company_id"
+  | "min_full_day_hours"
+  | "grace_period_minutes"
+  | "weekly_off_days"
+  | "show_salary_to_manager"
+  | "salary_currency"
 >;
 
 export function AdminEmployeesClient({
@@ -67,6 +79,8 @@ export function AdminEmployeesClient({
   companyRules,
   holidays,
   recentAttendance,
+  approvedLeaves = [],
+  employeeBenefits = [],
   canManage,
   userRole,
 }: {
@@ -77,6 +91,8 @@ export function AdminEmployeesClient({
   companyRules: RuleLite[];
   holidays: Pick<Holiday, "company_id" | "holiday_date">[];
   recentAttendance: AttendanceRecord[];
+  approvedLeaves?: LeaveWithPaidFlag[];
+  employeeBenefits?: EmployeeBenefit[];
   canManage: boolean;
   userRole: UserRole;
 }) {
@@ -103,6 +119,8 @@ export function AdminEmployeesClient({
   const [phone, setPhone] = useState("");
   const [joiningDate, setJoiningDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [monthlySalary, setMonthlySalary] = useState("0");
+  const [breakMinutes, setBreakMinutes] = useState("0");
+  const [probationMonths, setProbationMonths] = useState("3");
   const [saving, setSaving] = useState(false);
 
   // Bulk CSV modal
@@ -124,6 +142,16 @@ export function AdminEmployeesClient({
   const [historyTarget, setHistoryTarget] = useState<AdminEmployeeRow | null>(null);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const canViewAndResetPasswords = userRole === "super_admin" || userRole === "company_admin";
+
+  // Employee Benefits Modal (Super Admin & Company Admin)
+  const [benefitsTarget, setBenefitsTarget] = useState<AdminEmployeeRow | null>(null);
+  const [benefitName, setBenefitName] = useState("Medical Allowance");
+  const [benefitType, setBenefitType] = useState<"allowance" | "paid_leave" | "other">("allowance");
+  const [benefitAmount, setBenefitAmount] = useState("10000");
+  const [benefitUnit, setBenefitUnit] = useState("PKR/month");
+  const [benefitAfterMonths, setBenefitAfterMonths] = useState("3");
+  const [benefitNotes, setBenefitNotes] = useState("");
+  const [savingBenefit, setSavingBenefit] = useState(false);
 
   const ruleMap = useMemo(
     () => new Map(companyRules.map((r) => [r.company_id, r])),
@@ -160,9 +188,11 @@ export function AdminEmployeesClient({
     const year = Number(yrStr) || new Date().getUTCFullYear();
     const monthOneIndexed = Number(moStr) || new Date().getUTCMonth() + 1;
 
-    const workedMinutes = recentAttendance
-      .filter((r) => r.user_id === row.id && r.work_date.startsWith(payrollMonth))
-      .reduce((sum, r) => sum + (r.worked_minutes || 0), 0);
+    const empRecords = recentAttendance.filter(
+      (r) => r.user_id === row.id && r.work_date.startsWith(payrollMonth)
+    );
+    const empLeaves = approvedLeaves.filter((l) => l.user_id === row.id);
+    const workedMinutes = empRecords.reduce((sum, r) => sum + (r.worked_minutes || 0), 0);
 
     const compHolidays = holidays
       .filter((h) => h.company_id === row.company_id && h.holiday_date.startsWith(payrollMonth))
@@ -176,6 +206,9 @@ export function AdminEmployeesClient({
       minFullDayHours: Number(rule?.min_full_day_hours || 8),
       weeklyOffDays: rule?.weekly_off_days || [0],
       holidayDatesInMonth: compHolidays,
+      gracePeriodMinutes: Number(rule?.grace_period_minutes ?? 15),
+      attendanceRecords: empRecords,
+      approvedLeaves: empLeaves,
     });
 
     return {
@@ -233,6 +266,8 @@ export function AdminEmployeesClient({
     setPhone("");
     setJoiningDate(new Date().toISOString().slice(0, 10));
     setMonthlySalary("0");
+    setBreakMinutes("0");
+    setProbationMonths("3");
     setModalOpen(true);
   };
 
@@ -250,6 +285,8 @@ export function AdminEmployeesClient({
     setPhone(det?.phone || "");
     setJoiningDate(det?.joining_date || new Date().toISOString().slice(0, 10));
     setMonthlySalary(String(det?.monthly_salary ?? 0));
+    setBreakMinutes(String(det?.break_minutes ?? 0));
+    setProbationMonths(String(det?.probation_months ?? 3));
     setModalOpen(true);
   };
 
@@ -259,6 +296,8 @@ export function AdminEmployeesClient({
     try {
       const canSetSalary = canRowShowSalary(companyId);
       const salaryVal = canSetSalary ? Math.max(0, Number(monthlySalary) || 0) : undefined;
+      const breakVal = Math.max(0, Math.min(180, Number(breakMinutes) || 0));
+      const probationVal = Math.max(0, Math.min(60, Number(probationMonths) || 0));
 
       if (editing) {
         const res = await fetch(`/api/admin/employees/${editing.id}`, {
@@ -274,6 +313,8 @@ export function AdminEmployeesClient({
             office_id: officeId || null,
             phone: phone || null,
             joining_date: joiningDate,
+            break_minutes: breakVal,
+            probation_months: probationVal,
             ...(salaryVal !== undefined ? { monthly_salary: salaryVal } : {}),
           }),
         });
@@ -299,6 +340,8 @@ export function AdminEmployeesClient({
             office_id: officeId || null,
             phone: phone || null,
             joining_date: joiningDate,
+            break_minutes: breakVal,
+            probation_months: probationVal,
             monthly_salary: salaryVal ?? 0,
           }),
         });
@@ -473,7 +516,61 @@ export function AdminEmployeesClient({
     if (!historyTarget || !canRowShowSalary(historyTarget.company_id)) return null;
     return computeRowSalary(historyTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [historyTarget, payrollMonth, recentAttendance, companyRules, holidays]);
+  }, [historyTarget, payrollMonth, recentAttendance, approvedLeaves, companyRules, holidays]);
+
+  const targetBenefitsList = useMemo(() => {
+    const activeTarget = benefitsTarget || historyTarget;
+    if (!activeTarget) return [];
+    const joining = getDetails(activeTarget)?.joining_date;
+    return employeeBenefits
+      .filter((b) => b.user_id === activeTarget.id)
+      .map((b) => evaluateEmployeeBenefit(b, joining));
+  }, [benefitsTarget, historyTarget, employeeBenefits]);
+
+  const handleAddBenefit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!benefitsTarget) return;
+    setSavingBenefit(true);
+    try {
+      const res = await fetch(`/api/admin/employees/${benefitsTarget.id}/benefits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: benefitName,
+          benefit_type: benefitType,
+          amount: Math.max(0, Number(benefitAmount) || 0),
+          unit: benefitUnit,
+          allocation_after_months: Math.max(0, Math.min(60, Number(benefitAfterMonths) || 0)),
+          notes: benefitNotes || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Benefit error", description: data.error, type: "error" });
+        return;
+      }
+      toast({
+        title: "Benefit assigned",
+        description: `${benefitName} is now visible on ${benefitsTarget.full_name}'s portal.`,
+        type: "success",
+      });
+      setBenefitNotes("");
+      router.refresh();
+    } finally {
+      setSavingBenefit(false);
+    }
+  };
+
+  const handleDeleteBenefit = async (userId: string, benefitId: string) => {
+    const res = await fetch(
+      `/api/admin/employees/${userId}/benefits?benefitId=${encodeURIComponent(benefitId)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      toast({ title: "Benefit removed", type: "info" });
+      router.refresh();
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -652,18 +749,35 @@ export function AdminEmployeesClient({
                           </Button>
                           {canManage && (
                             <>
-                              <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>
+                                <Button variant="secondary" size="sm" onClick={() => openEdit(row)}>
                                 Edit
                               </Button>
                               {canViewAndResetPasswords && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setResetTarget(row)}
-                                  title="Reset Password"
-                                >
-                                  <KeyRound className="h-3.5 w-3.5" />
-                                </Button>
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      setBenefitName("Medical Allowance");
+                                      setBenefitType("allowance");
+                                      setBenefitAmount("10000");
+                                      setBenefitUnit(`${ruleMap.get(row.company_id || "")?.salary_currency || "PKR"}/month`);
+                                      setBenefitAfterMonths(String(det?.probation_months ?? 3));
+                                      setBenefitsTarget(row);
+                                    }}
+                                    title="Benefits & Probation"
+                                  >
+                                    <Gift className="h-3.5 w-3.5 text-emerald-500" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setResetTarget(row)}
+                                    title="Reset Password"
+                                  >
+                                    <KeyRound className="h-3.5 w-3.5" />
+                                  </Button>
+                                </>
                               )}
                               <Button
                                 variant="ghost"
@@ -816,6 +930,33 @@ export function AdminEmployeesClient({
             )}
           </div>
 
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                Break Option (Timetable)
+              </label>
+              <Select value={breakMinutes} onChange={(e) => setBreakMinutes(e.target.value)}>
+                <option value="0">No Break (8h working = 8h duty)</option>
+                <option value="30">30 Mins Break</option>
+                <option value="60">1 Hour Break (8h working + 1h break = 9h duty)</option>
+                <option value="90">1.5 Hours Break</option>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                Probation Period (Months)
+              </label>
+              <Select value={probationMonths} onChange={(e) => setProbationMonths(e.target.value)}>
+                <option value="0">No Probation (Benefits Day 1)</option>
+                <option value="1">1 Month Probation</option>
+                <option value="2">2 Months Probation</option>
+                <option value="3">3 Months Probation (Default)</option>
+                <option value="6">6 Months Probation</option>
+                <option value="12">12 Months Probation</option>
+              </Select>
+            </div>
+          </div>
+
           <Button type="submit" disabled={saving} className="w-full">
             {saving ? "Saving..." : editing ? "Save Changes" : "Create Employee Account"}
           </Button>
@@ -896,39 +1037,124 @@ export function AdminEmployeesClient({
                 </p>
               </div>
               <div>
-                <p className="text-[10px] uppercase text-slate-500">Joining Date</p>
-                <p className="font-semibold">{getDetails(historyTarget)?.joining_date || "—"}</p>
+                <p className="text-[10px] uppercase text-slate-500">Joining &amp; Timetable</p>
+                <p className="font-semibold">
+                  {getDetails(historyTarget)?.joining_date || "—"} ·{" "}
+                  {(getDetails(historyTarget)?.break_minutes || 0) > 0
+                    ? `${Math.round(((getDetails(historyTarget)?.break_minutes || 0) / 60) * 10) / 10}h break`
+                    : "No break"}
+                </p>
               </div>
             </div>
 
             {/* Working-Hours Salary Breakdown (Admin + permitted Manager only) */}
             {historySalary && (
-              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs">
-                <div className="mb-2 flex items-center justify-between">
+              <div className="space-y-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs">
+                <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
                     <Banknote className="h-4 w-4" />
-                    Calculated Salary ({payrollMonth})
+                    Daily-Basis Payroll ({payrollMonth})
                   </span>
                   <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
                     {formatCurrency(historySalary.calculatedSalary, historySalary.currency)}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-300 sm:grid-cols-3">
                   <div>
                     Base: <b>{formatCurrency(historySalary.monthlySalary, historySalary.currency)}</b>
                   </div>
                   <div>
-                    Rate: <b>{formatCurrency(historySalary.hourlyRate, historySalary.currency)}/hr</b>
+                    Daily Rate: <b>{formatCurrency(historySalary.dailyRate, historySalary.currency)}/day</b>
                   </div>
                   <div>
-                    Hours:{" "}
+                    Hourly Rate: <b>{formatCurrency(historySalary.hourlyRate, historySalary.currency)}/hr</b>
+                  </div>
+                  <div>
+                    Worked:{" "}
                     <b>
                       {historySalary.workedHours}h / {historySalary.expectedMonthlyHours}h
                     </b>
                   </div>
+                  <div className="text-rose-600 dark:text-rose-400">
+                    Late Ded. ({historySalary.lateHours}h):{" "}
+                    <b>-{formatCurrency(historySalary.lateDeduction, historySalary.currency)}</b>
+                  </div>
+                  <div className="text-rose-600 dark:text-rose-400">
+                    Unpaid Leave ({historySalary.unpaidLeaveHours}h):{" "}
+                    <b>-{formatCurrency(historySalary.unpaidLeaveDeduction, historySalary.currency)}</b>
+                  </div>
                 </div>
+                {historySalary.dailyBreakdown.length > 0 && (
+                  <div className="max-h-36 space-y-1 overflow-y-auto border-t border-emerald-500/20 pt-2">
+                    {historySalary.dailyBreakdown.map((day) => (
+                      <div
+                        key={day.workDate}
+                        className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                      >
+                        <span className="font-mono text-slate-500">{day.workDate}</span>
+                        <span>
+                          {day.workedHours}h worked
+                          {day.breakHours > 0 ? ` · ${day.breakHours}h break` : ""}
+                          {day.lateHours > 0 ? ` · ${day.lateHours}h late` : ""}
+                          {day.paidLeaveHours > 0 ? ` · +${day.paidLeaveHours}h paid lv` : ""}
+                          {day.unpaidLeaveHours > 0 ? ` · -${day.unpaidLeaveHours}h unpaid lv` : ""}
+                        </span>
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                          {formatCurrency(day.dailyEarned, historySalary.currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
+
+            {/* Assigned Benefits & Probation Status */}
+            <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 font-bold text-indigo-600 dark:text-indigo-300">
+                  <Gift className="h-4 w-4" />
+                  Benefits Package &amp; Probation (
+                  {isEmployeeInProbation(
+                    getDetails(historyTarget)?.joining_date,
+                    getDetails(historyTarget)?.probation_months ?? 3
+                  ).inProbation
+                    ? `In Probation (${getDetails(historyTarget)?.probation_months ?? 3} mo)`
+                    : "Probation Completed"}
+                  )
+                </span>
+                {canViewAndResetPasswords && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const detH = getDetails(historyTarget);
+                      setBenefitAfterMonths(String(detH?.probation_months ?? 3));
+                      setBenefitsTarget(historyTarget);
+                    }}
+                  >
+                    Manage
+                  </Button>
+                )}
+              </div>
+              {targetBenefitsList.length === 0 ? (
+                <p className="text-[11px] text-slate-500">No benefits added yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {targetBenefitsList.map((b) => (
+                    <div key={b.id} className="flex items-center justify-between gap-2 text-[11px]">
+                      <div>
+                        <span className="font-semibold">{b.name}</span>{" "}
+                        <span className="text-slate-500">
+                          ({b.amount} {b.unit})
+                        </span>
+                      </div>
+                      <Badge tone={b.isAllocated ? "success" : "warning"}>{b.statusLabel}</Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="grid grid-cols-4 gap-2 text-center text-xs">
               <div className="rounded-xl bg-emerald-500/10 p-2">
@@ -971,7 +1197,8 @@ export function AdminEmployeesClient({
                       <p className="font-semibold">{formatDateInZone(r.work_date)}</p>
                       <p className="text-[11px] text-slate-500">
                         In: {formatTimeInZone(r.check_in_at)} · Out:{" "}
-                        {formatTimeInZone(r.check_out_at)} · {formatMinutesAsHours(r.worked_minutes)}
+                        {formatTimeInZone(r.check_out_at)}{" "}
+                        {r.auto_checked_out ? "(Auto) " : ""}· {formatMinutesAsHours(r.worked_minutes)}
                       </p>
                     </div>
                     <StatusBadge status={r.status} />
@@ -979,6 +1206,127 @@ export function AdminEmployeesClient({
                 ))}
               </div>
             )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Benefits Management Modal (Super Admin & Company Admin) */}
+      <Modal
+        open={Boolean(benefitsTarget)}
+        onClose={() => setBenefitsTarget(null)}
+        title={`Benefits & Probation — ${benefitsTarget?.full_name || ""}`}
+        description="Assigned benefits show in the employee portal immediately from Day 1 and unlock automatically once probation/allocation months complete."
+      >
+        {benefitsTarget && (
+          <div className="space-y-4">
+            <form onSubmit={handleAddBenefit} className="space-y-3 rounded-2xl border border-slate-200/70 p-3 dark:border-slate-800">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Benefit Name</label>
+                  <Input
+                    required
+                    placeholder="Medical Allowance / Fuel Allowance / Paid Leaves"
+                    value={benefitName}
+                    onChange={(e) => setBenefitName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Category</label>
+                  <Select
+                    value={benefitType}
+                    onChange={(e) => {
+                      const nextType = e.target.value as "allowance" | "paid_leave" | "other";
+                      setBenefitType(nextType);
+                      if (nextType === "paid_leave") setBenefitUnit("days/year");
+                    }}
+                  >
+                    <option value="allowance">Allowance (Medical, Fuel, Mobile)</option>
+                    <option value="paid_leave">Paid Leaves Quota</option>
+                    <option value="other">Other Perk / Bonus</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Amount / Quota</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={benefitAmount}
+                    onChange={(e) => setBenefitAmount(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Unit</label>
+                  <Input
+                    required
+                    placeholder="PKR/month or days/year"
+                    value={benefitUnit}
+                    onChange={(e) => setBenefitUnit(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold">
+                    Auto-Allocate Timing (From Joining Date)
+                  </label>
+                  <Select
+                    value={benefitAfterMonths}
+                    onChange={(e) => setBenefitAfterMonths(e.target.value)}
+                  >
+                    <option value="0">Immediately (Day 1)</option>
+                    <option value="1">After 1 Month</option>
+                    <option value="2">After 2 Months</option>
+                    <option value="3">After 3 Months (Probation Completion)</option>
+                    <option value="6">After 6 Months</option>
+                    <option value="12">After 12 Months</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold">Notes (optional)</label>
+                  <Input
+                    placeholder="Coverage details or policy notes..."
+                    value={benefitNotes}
+                    onChange={(e) => setBenefitNotes(e.target.value)}
+                  />
+                </div>
+              </div>
+              <Button type="submit" disabled={savingBenefit} className="w-full">
+                {savingBenefit ? "Adding..." : "Add Benefit to Employee"}
+              </Button>
+            </form>
+
+            <div className="max-h-60 space-y-2 overflow-y-auto">
+              {targetBenefitsList.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-500">
+                  No benefits assigned to this employee yet.
+                </p>
+              ) : (
+                targetBenefitsList.map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 p-2.5 text-xs dark:border-slate-800"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold">
+                        {b.name} — {b.amount} {b.unit}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <Badge tone={b.isAllocated ? "success" : "warning"}>{b.statusLabel}</Badge>
+                        {b.notes && <span className="text-[11px] text-slate-500">{b.notes}</span>}
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleDeleteBenefit(benefitsTarget.id, b.id)}
+                      title="Remove benefit"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
       </Modal>

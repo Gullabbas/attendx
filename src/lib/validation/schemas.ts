@@ -81,6 +81,13 @@ export const shiftSchema = z.object({
   is_default: z.boolean().optional().default(false),
 });
 
+export const updateShiftSchema = shiftSchema
+  .omit({ company_id: true })
+  .partial()
+  .refine((d) => Object.keys(d).length > 0, {
+    message: "Provide at least one shift field to update.",
+  });
+
 export const createEmployeeSchema = z.object({
   full_name: z.string().trim().min(2).max(120),
   email: z.string().trim().email(),
@@ -95,6 +102,8 @@ export const createEmployeeSchema = z.object({
   phone: z.string().trim().max(40).optional().nullable(),
   joining_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   monthly_salary: z.number().min(0).max(100000000).optional().default(0),
+  break_minutes: z.number().int().min(0).max(180).optional().default(0),
+  probation_months: z.number().int().min(0).max(60).optional().default(3),
   avatar_url: z.string().trim().url().optional().nullable().or(z.literal("")),
 });
 
@@ -110,8 +119,19 @@ export const updateEmployeeSchema = z.object({
   phone: z.string().trim().max(40).optional().nullable(),
   joining_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   monthly_salary: z.number().min(0).max(100000000).optional(),
+  break_minutes: z.number().int().min(0).max(180).optional(),
+  probation_months: z.number().int().min(0).max(60).optional(),
   reset_password: z.string().min(8).optional(),
   reset_device_binding: z.boolean().optional(),
+});
+
+export const employeeBenefitSchema = z.object({
+  name: z.string().trim().min(2, "Benefit name is required.").max(120),
+  benefit_type: z.enum(["allowance", "paid_leave", "other"]).default("allowance"),
+  amount: z.number().min(0).max(100000000),
+  unit: z.string().trim().min(1).max(40).default("PKR/month"),
+  allocation_after_months: z.number().int().min(0).max(60).default(3),
+  notes: z.string().trim().max(300).optional().nullable(),
 });
 
 export const markAttendanceSchema = z.object({
@@ -149,6 +169,10 @@ export const leaveRequestSchema = z.object({
   leave_type_id: z.string().uuid(),
   start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  leave_mode: z.enum(["full_day", "short_leave"]).optional().default("full_day"),
+  short_leave_hours: z.number().min(0.5).max(8).optional().nullable(),
+  short_leave_start_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional().nullable(),
+  short_leave_end_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional().nullable(),
   reason: z.string().trim().min(3, "Please provide a reason.").max(500),
 });
 

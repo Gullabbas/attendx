@@ -1,6 +1,7 @@
 import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveEffectiveCompanyId } from "@/lib/admin/queries";
+import { syncAutoCheckouts } from "@/lib/attendance/auto-checkout";
 import { AdminOverviewClient } from "@/components/admin/AdminOverviewClient";
 import type { AttendanceStatus, PasswordResetRequest } from "@/types/database";
 
@@ -12,6 +13,8 @@ export default async function AdminOverviewPage({
   const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin" });
   const sp = await searchParams;
   const companyId = resolveEffectiveCompanyId(ctx, sp.companyId);
+
+  await syncAutoCheckouts({ companyId });
 
   const admin = createAdminClient();
   const todayStr = new Intl.DateTimeFormat("en-CA", {

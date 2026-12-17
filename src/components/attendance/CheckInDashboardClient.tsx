@@ -50,12 +50,14 @@ export function CheckInDashboardClient({
   offices,
   shift,
   todayRecords,
+  breakMinutes = 0,
 }: {
   company: Company | null;
   rules: CompanyRules | null;
   offices: Office[];
   shift: Shift | null;
   todayRecords: AttendanceRecord[];
+  breakMinutes?: number;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -78,6 +80,28 @@ export function CheckInDashboardClient({
     () => todayRecords.find((r) => r.check_in_at && !r.check_out_at) || null,
     [todayRecords]
   );
+
+  // Trigger live refresh if open session passes shift duty-off time
+  useEffect(() => {
+    if (!openSession) return;
+    const endStr = (shift?.end_time || "18:00").slice(0, 5);
+    const id = window.setInterval(() => {
+      try {
+        const hhmm = new Intl.DateTimeFormat("en-GB", {
+          timeZone: timezone,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date());
+        if (hhmm >= endStr) {
+          router.refresh();
+        }
+      } catch {
+        // ignore intl fallback
+      }
+    }, 20000);
+    return () => window.clearInterval(id);
+  }, [openSession, shift, timezone, router]);
 
   const latestRecord = todayRecords[0] || null;
   const isCheckedIn = Boolean(openSession);
@@ -419,7 +443,9 @@ export function CheckInDashboardClient({
               </p>
             </div>
             <div className="min-w-0 rounded-xl bg-white/55 p-2 shadow-inner dark:bg-slate-900/55 sm:p-2.5">
-              <p className="truncate text-[10px] uppercase text-slate-500">Check Out</p>
+              <p className="truncate text-[10px] uppercase text-slate-500">
+                {latestRecord?.auto_checked_out ? "Auto Check Out" : "Check Out"}
+              </p>
               <p className="mt-0.5 truncate text-xs font-bold sm:text-sm">
                 {formatTimeInZone(latestRecord?.check_out_at, timezone)}
               </p>
@@ -468,7 +494,13 @@ export function CheckInDashboardClient({
                   {shift
                     ? `${formatClockTime12h(shift.start_time)} – ${formatClockTime12h(shift.end_time)}`
                     : "09:00 AM – 06:00 PM"}{" "}
-                  · Grace {shift?.grace_minutes ?? rules?.grace_period_minutes ?? 15}m
+                  ·{" "}
+                  {breakMinutes > 0
+                    ? `${Math.round((breakMinutes / 60) * 10) / 10}h Break`
+                    : "No Break (8h)"}
+                </p>
+                <p className="mt-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  Auto check-out at {formatClockTime12h(shift?.end_time || "18:00")}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200/70 bg-white/50 p-3 dark:border-slate-800 dark:bg-slate-900/50">

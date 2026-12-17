@@ -163,6 +163,8 @@ export async function POST(request: NextRequest) {
       phone: input.phone || null,
       joining_date: input.joining_date || new Date().toISOString().slice(0, 10),
       monthly_salary: allowSalaryWrite ? input.monthly_salary ?? 0 : 0,
+      break_minutes: input.break_minutes ?? 0,
+      probation_months: input.probation_months ?? 3,
     });
 
     if (detailsError) {

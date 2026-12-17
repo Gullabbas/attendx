@@ -1,11 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { requireApiAuth } from "@/lib/auth/session";
+import { syncAutoCheckouts } from "@/lib/attendance/auto-checkout";
 import { markAttendanceSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiAuth();
   if (auth.errorResponse) return auth.errorResponse;
+
+  await syncAutoCheckouts({
+    userId: auth.ctx.userId,
+    companyId: auth.ctx.profile.company_id,
+  });
 
   try {
     const body = await request.json();

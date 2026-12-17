@@ -2,6 +2,7 @@ import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveEffectiveCompanyId } from "@/lib/admin/queries";
 import { canCorrectAttendanceOrLeaves } from "@/lib/auth/roles";
+import { syncAutoCheckouts } from "@/lib/attendance/auto-checkout";
 import {
   AdminAttendanceClient,
   type AttendanceRecordRow,
@@ -16,6 +17,8 @@ export default async function AdminAttendancePage({
   const ctx = await requirePageAuth({ requiredRole: "admin", adminPath: "/admin/attendance" });
   const sp = await searchParams;
   const companyId = resolveEffectiveCompanyId(ctx, sp.companyId);
+
+  await syncAutoCheckouts({ companyId });
 
   const admin = createAdminClient();
   let recQuery = admin

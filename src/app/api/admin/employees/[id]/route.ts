@@ -78,6 +78,8 @@ export async function PATCH(
   if (input.office_id !== undefined) detailUpdates.office_id = input.office_id;
   if (input.phone !== undefined) detailUpdates.phone = input.phone;
   if (input.joining_date !== undefined) detailUpdates.joining_date = input.joining_date;
+  if (input.break_minutes !== undefined) detailUpdates.break_minutes = input.break_minutes;
+  if (input.probation_months !== undefined) detailUpdates.probation_months = input.probation_months;
   if (input.monthly_salary !== undefined) {
     let allowSalaryWrite =
       auth.ctx.profile.role === "super_admin" || auth.ctx.profile.role === "company_admin";

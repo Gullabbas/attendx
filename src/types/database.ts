@@ -111,6 +111,21 @@ export interface EmployeeDetails {
   phone: string | null;
   joining_date: string;
   monthly_salary?: number;
+  break_minutes?: number;
+  probation_months?: number;
+}
+
+export interface EmployeeBenefit {
+  id: string;
+  company_id: string;
+  user_id: string;
+  name: string;
+  benefit_type: "allowance" | "paid_leave" | "other";
+  amount: number;
+  unit: string;
+  allocation_after_months: number;
+  notes: string | null;
+  created_at: string;
 }
 
 export interface EmployeeWithDetails extends Profile {
@@ -139,8 +154,10 @@ export interface AttendanceRecord {
   status: AttendanceStatus;
   late_minutes: number;
   worked_minutes: number;
+  break_minutes?: number;
   overtime_minutes: number;
   early_leave_minutes: number;
+  auto_checked_out?: boolean;
   missing_checkout: boolean;
   is_manual_correction: boolean;
   correction_reason: string | null;
@@ -187,6 +204,11 @@ export interface LeaveRequest {
   start_date: string;
   end_date: string;
   days_count: number;
+  leave_mode?: "full_day" | "short_leave";
+  short_leave_hours?: number | null;
+  short_leave_start_time?: string | null;
+  short_leave_end_time?: string | null;
+  is_probation_unpaid?: boolean;
   reason: string;
   status: LeaveStatus;
   reviewed_by: string | null;

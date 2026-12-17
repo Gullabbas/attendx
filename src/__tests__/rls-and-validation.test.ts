@@ -6,10 +6,13 @@ import {
   markAttendanceSchema,
   changePasswordSchema,
   createTeamMemberSchema,
+  employeeBenefitSchema,
   loginSchema,
   passwordResetRequestSchema,
   updateAdminAccountSchema,
+  updateShiftSchema,
 } from "@/lib/validation/schemas";
+import { evaluateEmployeeBenefit, isEmployeeInProbation } from "@/lib/attendance/benefits";
 import { encryptVaultPassword, decryptVaultPassword } from "@/lib/crypto/password-vault";
 import { formatClockTime12h } from "@/lib/utils";
 import {
@@ -206,5 +209,211 @@ describe("RLS SQL Migrations & Zod Validation", () => {
         role_panel: "admin",
       }).success
     ).toBe(false);
+  });
+
+  it("evaluates employee benefits probation auto-allocation, daily per-hour salary deductions, and shift updates", () => {
+    const probationCheck = isEmployeeInProbation("2026-11-01", 3, "2026-12-17");
+    expect(probationCheck.inProbation).toBe(true);
+    expect(probationCheck.completionDate).toBe("2027-02-01");
+
+    const postProbation = isEmployeeInProbation("2026-08-01", 3, "2026-12-17");
+    expect(postProbation.inProbation).toBe(false);
+
+    const medicalPending = evaluateEmployeeBenefit(
+      {
+        id: "b1",
+        company_id: "c1",
+        user_id: "u1",
+        name: "Medical Allowance",
+        benefit_type: "allowance",
+        amount: 15000,
+        unit: "PKR/month",
+        allocation_after_months: 3,
+        notes: null,
+        created_at: "2026-11-01T00:00:00Z",
+      },
+      "2026-11-01",
+      "2026-12-17"
+    );
+    expect(medicalPending.isAllocated).toBe(false);
+    expect(medicalPending.unlockDate).toBe("2027-02-01");
+
+    const fuelActive = evaluateEmployeeBenefit(
+      {
+        ...medicalPending,
+        name: "Fuel Allowance",
+      },
+      "2026-08-01",
+      "2026-12-17"
+    );
+    expect(fuelActive.isAllocated).toBe(true);
+
+    // Daily salary & deductions test:
+    // Dec 2026 (27 working days) * 8h = 216h; Base 108,000 => 500/hr, 4,000/day
+    // Day 1: 7h worked, 1h late => 8h scheduled - 1h late = 7h (3,500), Late deduction 500
+    // Day 2: 7h worked, 1h probation unpaid short leave => 8h - 1h unpaid = 7h (3,500), Unpaid deduction 500
+    // Day 3: 7h worked, 1h paid short leave (post-probation) => 8h (4,000), 0 deduction
+    const detailed = calculateMonthlySalary({
+      monthlySalary: 108000,
+      workedMinutes: 21 * 60,
+      year: 2026,
+      monthOneIndexed: 12,
+      minFullDayHours: 8,
+      weeklyOffDays: [0],
+      gracePeriodMinutes: 15,
+      attendanceRecords: [
+        {
+          id: "r1",
+          company_id: "c1",
+          user_id: "u1",
+          office_id: null,
+          shift_id: null,
+          work_date: "2026-12-01",
+          session_number: 1,
+          check_in_at: null,
+          check_out_at: null,
+          check_in_lat: null,
+          check_in_lng: null,
+          check_in_distance_m: null,
+          check_in_accuracy_m: null,
+          check_out_lat: null,
+          check_out_lng: null,
+          check_out_distance_m: null,
+          check_out_accuracy_m: null,
+          status: "late",
+          late_minutes: 60,
+          worked_minutes: 420,
+          break_minutes: 60,
+          overtime_minutes: 0,
+          early_leave_minutes: 0,
+          missing_checkout: false,
+          is_manual_correction: false,
+          correction_reason: null,
+          corrected_by: null,
+          created_at: "",
+          updated_at: "",
+        },
+        {
+          id: "r2",
+          company_id: "c1",
+          user_id: "u1",
+          office_id: null,
+          shift_id: null,
+          work_date: "2026-12-02",
+          session_number: 1,
+          check_in_at: null,
+          check_out_at: null,
+          check_in_lat: null,
+          check_in_lng: null,
+          check_in_distance_m: null,
+          check_in_accuracy_m: null,
+          check_out_lat: null,
+          check_out_lng: null,
+          check_out_distance_m: null,
+          check_out_accuracy_m: null,
+          status: "present",
+          late_minutes: 0,
+          worked_minutes: 420,
+          break_minutes: 0,
+          overtime_minutes: 0,
+          early_leave_minutes: 60,
+          missing_checkout: false,
+          is_manual_correction: false,
+          correction_reason: null,
+          corrected_by: null,
+          created_at: "",
+          updated_at: "",
+        },
+        {
+          id: "r3",
+          company_id: "c1",
+          user_id: "u1",
+          office_id: null,
+          shift_id: null,
+          work_date: "2026-12-03",
+          session_number: 1,
+          check_in_at: null,
+          check_out_at: null,
+          check_in_lat: null,
+          check_in_lng: null,
+          check_in_distance_m: null,
+          check_in_accuracy_m: null,
+          check_out_lat: null,
+          check_out_lng: null,
+          check_out_distance_m: null,
+          check_out_accuracy_m: null,
+          status: "present",
+          late_minutes: 0,
+          worked_minutes: 420,
+          break_minutes: 0,
+          overtime_minutes: 0,
+          early_leave_minutes: 60,
+          missing_checkout: false,
+          is_manual_correction: false,
+          correction_reason: null,
+          corrected_by: null,
+          created_at: "",
+          updated_at: "",
+        },
+      ],
+      approvedLeaves: [
+        {
+          id: "l1",
+          company_id: "c1",
+          user_id: "u1",
+          leave_type_id: "lt1",
+          start_date: "2026-12-02",
+          end_date: "2026-12-02",
+          days_count: 0.125,
+          leave_mode: "short_leave",
+          short_leave_hours: 1,
+          is_probation_unpaid: true,
+          is_paid: true,
+          reason: "Early out in probation",
+          status: "approved",
+          reviewed_by: null,
+          reviewed_at: null,
+          review_note: null,
+          created_at: "",
+        },
+        {
+          id: "l2",
+          company_id: "c1",
+          user_id: "u1",
+          leave_type_id: "lt1",
+          start_date: "2026-12-03",
+          end_date: "2026-12-03",
+          days_count: 0.125,
+          leave_mode: "short_leave",
+          short_leave_hours: 1,
+          is_probation_unpaid: false,
+          is_paid: true,
+          reason: "Paid short leave",
+          status: "approved",
+          reviewed_by: null,
+          reviewed_at: null,
+          review_note: null,
+          created_at: "",
+        },
+      ],
+    });
+
+    expect(detailed.lateHours).toBe(1);
+    expect(detailed.lateDeduction).toBe(500);
+    expect(detailed.unpaidLeaveHours).toBe(1);
+    expect(detailed.unpaidLeaveDeduction).toBe(500);
+    expect(detailed.paidLeaveHours).toBe(1);
+    expect(detailed.calculatedSalary).toBe(11000); // 3,500 + 3,500 + 4,000
+
+    expect(updateShiftSchema.safeParse({ name: "Updated Day Shift", end_time: "20:00" }).success).toBe(true);
+    expect(
+      employeeBenefitSchema.safeParse({
+        name: "Fuel Allowance",
+        benefit_type: "allowance",
+        amount: 8000,
+        unit: "PKR/month",
+        allocation_after_months: 3,
+      }).success
+    ).toBe(true);
   });
 });
