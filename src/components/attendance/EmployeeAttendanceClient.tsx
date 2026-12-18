@@ -4,17 +4,27 @@ import React, { useMemo, useState } from "react";
 import { Calendar, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { Button, GlassCard, StatusBadge } from "@/components/ui/primitives";
 import { AttendanceCalendar } from "./AttendanceCalendar";
-import { formatDateInZone, formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
+import {
+  formatDateInZone,
+  formatMinutesAsHours,
+  formatTimeInZone,
+  getEffectiveWorkedMinutes,
+} from "@/lib/utils";
 import type { AttendanceRecord } from "@/types/database";
 
 export function EmployeeAttendanceClient({
   records,
   timezone,
+  breakMinutes = 0,
+  serverNowIso,
 }: {
   records: AttendanceRecord[];
   timezone: string;
+  breakMinutes?: number;
+  serverNowIso?: string;
 }) {
-  const now = new Date();
+  const [refNowMs] = useState(() => (serverNowIso ? Date.parse(serverNowIso) : Date.now()));
+  const now = useMemo(() => new Date(refNowMs), [refNowMs]);
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [view, setView] = useState<"calendar" | "list">("calendar");
@@ -36,12 +46,12 @@ export function EmployeeAttendanceClient({
       else if (r.status === "late") late++;
       else if (r.status === "absent") absent++;
       else if (r.status === "on_leave") leave++;
-      totalMinutes += r.worked_minutes || 0;
+      totalMinutes += getEffectiveWorkedMinutes(r, refNowMs, breakMinutes);
     }
     const workingDays = present + late + absent + monthRecords.filter((r) => r.status === "half_day").length;
     const rate = workingDays > 0 ? Math.round(((present + late) / workingDays) * 100) : 100;
     return { present, late, absent, leave, totalMinutes, rate };
-  }, [monthRecords]);
+  }, [monthRecords, refNowMs, breakMinutes]);
 
   const monthLabel = new Intl.DateTimeFormat("en-US", {
     month: "long",
@@ -155,7 +165,12 @@ export function EmployeeAttendanceClient({
                       <td className="py-3 pr-4">{formatTimeInZone(rec.check_in_at, timezone)}</td>
                       <td className="py-3 pr-4">{formatTimeInZone(rec.check_out_at, timezone)}</td>
                       <td className="py-3 pr-4">{rec.late_minutes ? `${rec.late_minutes}m` : "—"}</td>
-                      <td className="py-3">{formatMinutesAsHours(rec.worked_minutes)}</td>
+                      <td className="py-3">
+                        {formatMinutesAsHours(getEffectiveWorkedMinutes(rec, refNowMs, breakMinutes))}
+                        {rec.check_in_at && !rec.check_out_at && (
+                          <span className="ml-1 text-[10px] font-semibold text-emerald-500">(Live)</span>
+                        )}
+                      </td>
                     </tr>
                   ))
                 )}

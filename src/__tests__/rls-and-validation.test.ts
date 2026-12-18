@@ -9,12 +9,13 @@ import {
   employeeBenefitSchema,
   loginSchema,
   passwordResetRequestSchema,
+  platformSettingsSchema,
   updateAdminAccountSchema,
   updateShiftSchema,
 } from "@/lib/validation/schemas";
 import { evaluateEmployeeBenefit, isEmployeeInProbation } from "@/lib/attendance/benefits";
 import { encryptVaultPassword, decryptVaultPassword } from "@/lib/crypto/password-vault";
-import { formatClockTime12h } from "@/lib/utils";
+import { formatClockTime12h, getEffectiveWorkedMinutes } from "@/lib/utils";
 import {
   canAccessAdminPath,
   canEditPlatformDesign,
@@ -413,6 +414,48 @@ describe("RLS SQL Migrations & Zod Validation", () => {
         amount: 8000,
         unit: "PKR/month",
         allocation_after_months: 3,
+      }).success
+    ).toBe(true);
+
+    // Live active checked-in worked minutes calculation (prevents 0h 00m glitch while on seat)
+    const liveShortSpan = getEffectiveWorkedMinutes(
+      {
+        check_in_at: "2026-12-18T06:05:00.000Z", // 11:05 AM PKT
+        check_out_at: null,
+        worked_minutes: 0,
+        break_minutes: 60,
+      },
+      Date.parse("2026-12-18T08:51:00.000Z"), // 01:51 PM PKT (166 mins elapsed)
+      60
+    );
+    expect(liveShortSpan).toBe(166);
+
+    const liveWithBreak = getEffectiveWorkedMinutes(
+      {
+        check_in_at: "2026-12-18T06:05:00.000Z",
+        check_out_at: null,
+        worked_minutes: 0,
+        break_minutes: 60,
+      },
+      Date.parse("2026-12-18T11:05:00.000Z"), // 5h elapsed >= 4h -> deducts 60m break = 240m
+      60
+    );
+    expect(liveWithBreak).toBe(240);
+
+    expect(
+      platformSettingsSchema.safeParse({
+        app_name: "AttendX",
+        tagline: "Smart Attendance",
+        primary_color: "#4f46e5",
+        secondary_color: "#7c3aed",
+        accent_color: "#06b6d4",
+        default_theme: "light",
+        card_radius: "rounded-3xl",
+        glass_intensity: "balanced",
+        enable_3d_effects: true,
+        enable_animations: true,
+        login_bg_style: "mesh",
+        dashboard_style: "crystal_gloss",
       }).success
     ).toBe(true);
   });

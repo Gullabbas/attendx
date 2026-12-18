@@ -1,3 +1,4 @@
+import { getEffectiveWorkedMinutes } from "@/lib/utils";
 import type { AttendanceRecord, LeaveRequest } from "@/types/database";
 
 export interface LeaveWithPaidFlag extends LeaveRequest {
@@ -15,6 +16,8 @@ export interface SalaryCalculationInput {
   gracePeriodMinutes?: number;
   attendanceRecords?: AttendanceRecord[];
   approvedLeaves?: LeaveWithPaidFlag[];
+  referenceNowMs?: number;
+  defaultBreakMinutes?: number;
 }
 
 export interface DailySalaryRow {
@@ -81,6 +84,8 @@ export function calculateMonthlySalary({
   gracePeriodMinutes = 15,
   attendanceRecords,
   approvedLeaves,
+  referenceNowMs,
+  defaultBreakMinutes = 0,
 }: SalaryCalculationInput): SalaryCalculationResult {
   const safeSalary = Math.max(0, Number(monthlySalary) || 0);
   const dailyExpectedHours = Math.max(1, minFullDayHours || 8);
@@ -183,7 +188,7 @@ export function calculateMonthlySalary({
     let isPaidDayStatus = false;
 
     for (const r of dayRecords) {
-      dayWorkedMin += Number(r.worked_minutes || 0);
+      dayWorkedMin += getEffectiveWorkedMinutes(r, referenceNowMs ?? Date.now(), defaultBreakMinutes);
       dayBreakMin += Number(r.break_minutes || 0);
       if (r.status === "late" || r.status === "half_day" || (r.late_minutes || 0) > gracePeriodMinutes) {
         dayLateMin += Number(r.late_minutes || 0);

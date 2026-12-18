@@ -2,6 +2,8 @@ import { requirePageAuth } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveEffectiveCompanyId } from "@/lib/admin/queries";
 import { syncAutoCheckouts } from "@/lib/attendance/auto-checkout";
+import { getPlatformSettings } from "@/lib/platform/settings";
+import { getDateStringInZone } from "@/lib/utils";
 import { AdminOverviewClient } from "@/components/admin/AdminOverviewClient";
 import type { AttendanceStatus, PasswordResetRequest } from "@/types/database";
 
@@ -17,16 +19,9 @@ export default async function AdminOverviewPage({
   await syncAutoCheckouts({ companyId });
 
   const admin = createAdminClient();
-  const todayStr = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Karachi",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 29);
-  const startDateStr = thirtyDaysAgo.toISOString().slice(0, 10);
+  const now = new Date();
+  const todayStr = getDateStringInZone(now, "Asia/Karachi");
+  const startDateStr = getDateStringInZone(new Date(now.getTime() - 29 * 86400000), "Asia/Karachi");
 
   let empQuery = admin
     .from("profiles")
@@ -88,20 +83,37 @@ export default async function AdminOverviewPage({
     { data: leavesToday },
     { data: suspicious },
     { data: resetRequests },
-  ] = await Promise.all([empQuery, recQuery, leaveQuery, suspQuery, resetReqQuery]);
+    platformSettings,
+  ] = await Promise.all([
+    empQuery,
+    recQuery,
+    leaveQuery,
+    suspQuery,
+    resetReqQuery,
+    getPlatformSettings(),
+  ]);
 
   const empList = employees || [];
   const recList = records || [];
   const empMap = new Map(empList.map((e) => [e.id, e]));
 
   const todayRecords = recList.filter((r) => r.work_date === todayStr);
-  const checkedInUserIds = new Set(todayRecords.map((r) => r.user_id));
+  const attendedIds = new Set(
+    todayRecords
+      .filter((r) => r.status === "present" || r.status === "late" || r.status === "half_day")
+      .map((r) => r.user_id)
+  );
+  const manualAbsentIds = new Set(
+    todayRecords.filter((r) => r.status === "absent").map((r) => r.user_id)
+  );
   const leaveUserIds = new Set((leavesToday || []).map((l) => l.user_id));
 
   const present = todayRecords.filter((r) => r.status === "present").length;
-  const late = todayRecords.filter((r) => r.status === "late").length;
-  const onLeave = empList.filter((e) => leaveUserIds.has(e.id)).length;
-  const absent = empList.filter((e) => !checkedInUserIds.has(e.id) && !leaveUserIds.has(e.id)).length;
+  const late = todayRecords.filter((r) => r.status === "late" || r.status === "half_day").length;
+  const onLeave = empList.filter((e) => leaveUserIds.has(e.id) && !attendedIds.has(e.id)).length;
+  const absent = empList.filter(
+    (e) => manualAbsentIds.has(e.id) || (!attendedIds.has(e.id) && !leaveUserIds.has(e.id))
+  ).length;
   const totalEmployees = empList.length;
   const attendanceRate =
     totalEmployees > 0 ? Math.round(((present + late) / totalEmployees) * 100) : 0;
@@ -109,16 +121,14 @@ export default async function AdminOverviewPage({
   const buildTrend = (days: number) => {
     const map = new Map<string, { date: string; present: number; late: number; absent: number }>();
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date();
-      d.setUTCDate(d.getUTCDate() - i);
-      const key = d.toISOString().slice(0, 10);
+      const key = getDateStringInZone(new Date(now.getTime() - i * 86400000), "Asia/Karachi");
       map.set(key, { date: key.slice(5), present: 0, late: 0, absent: 0 });
     }
     for (const r of recList) {
       const bucket = map.get(r.work_date);
       if (!bucket) continue;
       if (r.status === "present") bucket.present++;
-      else if (r.status === "late") bucket.late++;
+      else if (r.status === "late" || r.status === "half_day") bucket.late++;
       else if (r.status === "absent") bucket.absent++;
     }
     return Array.from(map.values());
@@ -161,10 +171,13 @@ export default async function AdminOverviewPage({
       const emp = empMap.get(r.user_id);
       const compObj = Array.isArray(r.company) ? r.company[0] : r.company;
       const offObj = Array.isArray(r.office) ? r.office[0] : r.office;
+      const detObj =
+        emp && (Array.isArray(emp.employee_details) ? emp.employee_details[0] : emp.employee_details);
       return {
         id: r.id,
         userName: emp?.full_name || "Employee",
         companyName: compObj?.name || "—",
+        department: detObj?.department || "General",
         officeName: offObj?.name || "Office",
         status: r.status as AttendanceStatus,
         checkInAt: r.check_in_at,
@@ -173,6 +186,21 @@ export default async function AdminOverviewPage({
         timezone: compObj?.timezone || "Asia/Karachi",
       };
     });
+
+  const todayRoster = todayRecords.slice(0, 15).map((r) => {
+    const emp = empMap.get(r.user_id);
+    const compObj = Array.isArray(r.company) ? r.company[0] : r.company;
+    const detObj =
+      emp && (Array.isArray(emp.employee_details) ? emp.employee_details[0] : emp.employee_details);
+    return {
+      id: r.id,
+      userName: emp?.full_name || "Employee",
+      department: detObj?.department || "General",
+      checkInAt: r.check_in_at,
+      status: r.status as AttendanceStatus,
+      timezone: compObj?.timezone || "Asia/Karachi",
+    };
+  });
 
   const lateAgg = new Map<
     string,
@@ -198,7 +226,7 @@ export default async function AdminOverviewPage({
     .slice(0, 5);
 
   const absentees = empList
-    .filter((e) => !checkedInUserIds.has(e.id) && !leaveUserIds.has(e.id))
+    .filter((e) => manualAbsentIds.has(e.id) || (!attendedIds.has(e.id) && !leaveUserIds.has(e.id)))
     .map((e) => {
       const compObj = Array.isArray(e.company) ? e.company[0] : e.company;
       const detObj = Array.isArray(e.employee_details)
@@ -207,8 +235,11 @@ export default async function AdminOverviewPage({
       return {
         id: e.id,
         name: e.full_name,
+        companyId: e.company_id || "",
         company: compObj?.name || "—",
         department: detObj?.department || "General",
+        workDate: todayStr,
+        isMarkedAbsent: manualAbsentIds.has(e.id),
       };
     });
 
@@ -246,7 +277,9 @@ export default async function AdminOverviewPage({
 
   return (
     <AdminOverviewClient
+      adminName={ctx.profile.full_name}
       userRole={ctx.profile.role}
+      dashboardStyle={platformSettings.dashboard_style || "crystal_gloss"}
       assignedCompanyName={ctx.company?.name || null}
       selectedCompanyId={companyId}
       totals={{ totalEmployees, present, late, absent, onLeave }}
@@ -256,6 +289,7 @@ export default async function AdminOverviewPage({
       companyBreakdown={Array.from(companyMap.values())}
       departmentBreakdown={Array.from(deptMap.values())}
       liveFeed={liveFeed}
+      todayRoster={todayRoster}
       topLateComers={topLateComers}
       absentees={absentees}
       suspiciousAttempts={suspiciousAttempts}

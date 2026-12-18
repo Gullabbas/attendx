@@ -9,7 +9,7 @@ import {
   exportToPdf,
   type ExportColumn,
 } from "@/lib/exports/exporters";
-import { formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
+import { formatMinutesAsHours, formatTimeInZone, getEffectiveWorkedMinutes } from "@/lib/utils";
 import type { AttendanceRecord, Company } from "@/types/database";
 
 export interface ReportRecord extends AttendanceRecord {
@@ -21,10 +21,13 @@ export interface ReportRecord extends AttendanceRecord {
 export function AdminReportsClient({
   records,
   companies,
+  serverNowIso,
 }: {
   records: ReportRecord[];
   companies: Company[];
+  serverNowIso?: string;
 }) {
+  const [refNowMs] = useState(() => (serverNowIso ? Date.parse(serverNowIso) : Date.now()));
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "custom">("monthly");
   const [companyFilter, setCompanyFilter] = useState("all");
   const [employeeQuery, setEmployeeQuery] = useState("");
@@ -78,10 +81,10 @@ export function AdminReportsClient({
       else if (r.status === "late") late++;
       else if (r.status === "absent") absent++;
       totalLateMins += r.late_minutes || 0;
-      totalWorkedMins += r.worked_minutes || 0;
+      totalWorkedMins += getEffectiveWorkedMinutes(r, refNowMs);
     }
     return { present, late, absent, totalLateMins, totalWorkedMins };
-  }, [filtered]);
+  }, [filtered, refNowMs]);
 
   const columns: ExportColumn<ReportRecord>[] = [
     { header: "Date", accessor: (r) => r.work_date },
@@ -99,7 +102,7 @@ export function AdminReportsClient({
       accessor: (r) => formatTimeInZone(r.check_out_at, r.company?.timezone || "Asia/Karachi"),
     },
     { header: "Late (m)", accessor: (r) => r.late_minutes },
-    { header: "Worked", accessor: (r) => formatMinutesAsHours(r.worked_minutes) },
+    { header: "Worked", accessor: (r) => formatMinutesAsHours(getEffectiveWorkedMinutes(r, refNowMs)) },
   ];
 
   return (
@@ -234,7 +237,9 @@ export function AdminReportsClient({
                     <StatusBadge status={r.status} />
                   </td>
                   <td className="py-2.5 pr-4">{r.late_minutes ? `${r.late_minutes}m` : "—"}</td>
-                  <td className="py-2.5">{formatMinutesAsHours(r.worked_minutes)}</td>
+                  <td className="py-2.5">
+                    {formatMinutesAsHours(getEffectiveWorkedMinutes(r, refNowMs))}
+                  </td>
                 </tr>
               ))}
             </tbody>

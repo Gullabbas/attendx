@@ -571,6 +571,21 @@ export function AdminSettingsClient({
                   <option value="minimal">Clean Minimal</option>
                 </Select>
               </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Dashboard UI Look</label>
+                <Select
+                  value={uiDraft.dashboard_style || "crystal_gloss"}
+                  onChange={(e) =>
+                    setUiDraft((p) => ({
+                      ...p,
+                      dashboard_style: e.target.value as "crystal_gloss" | "classic_glass",
+                    }))
+                  }
+                >
+                  <option value="crystal_gloss">Crystal Glossy 3D (Pastel Iridescent Glass)</option>
+                  <option value="classic_glass">Classic Glass (Standard)</option>
+                </Select>
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-5 text-xs">

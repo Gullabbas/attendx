@@ -152,6 +152,7 @@ export default async function AdminEmployeesPage({
       employeeBenefits={(employeeBenefits as EmployeeBenefit[]) || []}
       canManage={canManageEmployees(ctx.profile.role)}
       userRole={ctx.profile.role}
+      serverNowIso={new Date().toISOString()}
     />
   );
 }

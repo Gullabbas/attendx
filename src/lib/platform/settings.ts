@@ -17,6 +17,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   enable_3d_effects: true,
   enable_animations: true,
   login_bg_style: "mesh",
+  dashboard_style: "crystal_gloss",
 };
 
 export const getPlatformSettings = cache(async (): Promise<PlatformSettings> => {

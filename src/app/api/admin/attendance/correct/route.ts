@@ -84,6 +84,23 @@ export async function POST(request: NextRequest) {
   const scopeErr = assertAdminCompanyScope(auth.ctx, input.company_id);
   if (scopeErr) return scopeErr;
 
+  let defaultPresentMinutes = 480;
+  if (input.status === "present" && input.worked_minutes === undefined) {
+    const { data: compRule } = await admin
+      .from("company_rules")
+      .select("min_full_day_hours")
+      .eq("company_id", input.company_id)
+      .single();
+    defaultPresentMinutes = Math.round(Number(compRule?.min_full_day_hours || 8) * 60);
+  }
+
+  const resolvedWorkedMinutes =
+    input.worked_minutes !== undefined
+      ? input.worked_minutes
+      : input.status === "present"
+        ? defaultPresentMinutes
+        : 0;
+
   const { data: upserted, error } = await admin
     .from("attendance_records")
     .upsert(
@@ -93,10 +110,11 @@ export async function POST(request: NextRequest) {
         work_date: input.work_date,
         session_number: 1,
         status: input.status,
-        check_in_at: input.check_in_at || null,
-        check_out_at: input.check_out_at || null,
+        check_in_at: input.check_in_at !== undefined ? input.check_in_at : null,
+        check_out_at: input.check_out_at !== undefined ? input.check_out_at : null,
         late_minutes: input.late_minutes ?? 0,
-        worked_minutes: input.worked_minutes ?? 0,
+        worked_minutes: resolvedWorkedMinutes,
+        missing_checkout: false,
         is_manual_correction: true,
         correction_reason: input.correction_reason,
         corrected_by: auth.ctx.userId,
@@ -107,6 +125,17 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  await admin.from("notifications").insert({
+    company_id: input.company_id,
+    user_id: input.user_id,
+    title: `Attendance marked ${input.status.replace("_", " ")}`,
+    message: `Super Admin marked your attendance for ${input.work_date} as ${input.status.replace(
+      "_",
+      " "
+    )}. Reason: ${input.correction_reason}`,
+    type: input.status === "absent" ? "warning" : "info",
+  });
 
   await writeAuditLog({
     companyId: input.company_id,

@@ -26,6 +26,7 @@ import {
   formatDistance,
   formatMinutesAsHours,
   formatTimeInZone,
+  getEffectiveWorkedMinutes,
 } from "@/lib/utils";
 import type {
   AttendanceRecord,
@@ -51,6 +52,7 @@ export function CheckInDashboardClient({
   shift,
   todayRecords,
   breakMinutes = 0,
+  serverNowIso,
 }: {
   company: Company | null;
   rules: CompanyRules | null;
@@ -58,12 +60,19 @@ export function CheckInDashboardClient({
   shift: Shift | null;
   todayRecords: AttendanceRecord[];
   breakMinutes?: number;
+  serverNowIso?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const timezone = company?.timezone || "Asia/Karachi";
 
+  const [serverOffsetMs, setServerOffsetMs] = useState<number>(() => {
+    if (!serverNowIso) return 0;
+    const parsed = Date.parse(serverNowIso);
+    return Number.isFinite(parsed) ? parsed - Date.now() : 0;
+  });
   const [now, setNow] = useState<Date>(() => new Date());
+  const effectiveNow = useMemo(() => new Date(now.getTime() + serverOffsetMs), [now, serverOffsetMs]);
   const [geoState, setGeoState] = useState<GeoUiState>("idle");
   const [geoMessage, setGeoMessage] = useState<string>("Tap Locate or Check In to verify your GPS zone.");
   const [position, setPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
@@ -120,15 +129,12 @@ export function CheckInDashboardClient({
 
   const workedTodayMinutes = useMemo(() => {
     let total = 0;
+    const refMs = effectiveNow.getTime();
     for (const r of todayRecords) {
-      if (r.worked_minutes) {
-        total += r.worked_minutes;
-      } else if (r.check_in_at && !r.check_out_at) {
-        total += Math.max(0, Math.floor((now.getTime() - new Date(r.check_in_at).getTime()) / 60000));
-      }
+      total += getEffectiveWorkedMinutes(r, refMs, breakMinutes);
     }
     return total;
-  }, [todayRecords, now]);
+  }, [todayRecords, effectiveNow, breakMinutes]);
 
   const evaluatePosition = useCallback(
     (coords: { lat: number; lng: number; accuracy: number }) => {
@@ -247,6 +253,10 @@ export function CheckInDashboardClient({
         return;
       }
 
+      if (data.timestamp) {
+        const srvMs = Date.parse(data.timestamp);
+        if (Number.isFinite(srvMs)) setServerOffsetMs(srvMs - Date.now());
+      }
       setSuccessPunch(
         punchType === "check_in"
           ? `Checked in at ${data.office_name} (${data.status.replace("_", " ")})`
@@ -274,11 +284,16 @@ export function CheckInDashboardClient({
         minute: "2-digit",
         second: "2-digit",
         hour12: true,
-      }).format(now);
+      }).format(effectiveNow);
     } catch {
-      return now.toLocaleTimeString();
+      return effectiveNow.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+      });
     }
-  }, [now, timezone]);
+  }, [effectiveNow, timezone]);
 
   const liveDateStr = useMemo(() => {
     try {
@@ -288,11 +303,11 @@ export function CheckInDashboardClient({
         month: "long",
         day: "numeric",
         year: "numeric",
-      }).format(now);
+      }).format(effectiveNow);
     } catch {
-      return now.toDateString();
+      return effectiveNow.toDateString();
     }
-  }, [now, timezone]);
+  }, [effectiveNow, timezone]);
 
   return (
     <div className="space-y-6">

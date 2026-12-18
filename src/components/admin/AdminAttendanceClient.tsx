@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Edit3, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Edit3, ShieldAlert, UserCheck } from "lucide-react";
 import {
   Badge,
   Button,
@@ -14,7 +14,13 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 import { useToast } from "@/components/providers/ToastProvider";
-import { formatDateInZone, formatDistance, formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
+import {
+  formatDateInZone,
+  formatDistance,
+  formatMinutesAsHours,
+  formatTimeInZone,
+  getEffectiveWorkedMinutes,
+} from "@/lib/utils";
 import type { AttendanceAttempt, AttendanceRecord, AttendanceStatus } from "@/types/database";
 
 export interface AttendanceRecordRow extends AttendanceRecord {
@@ -31,14 +37,23 @@ export interface AttemptRow extends AttendanceAttempt {
 export function AdminAttendanceClient({
   records,
   attempts,
+  employees = [],
   canCorrect = true,
+  isSuperAdmin = false,
+  serverNowIso,
+  todayDate,
 }: {
   records: AttendanceRecordRow[];
   attempts: AttemptRow[];
+  employees?: { id: string; full_name: string; email: string; company_id: string }[];
   canCorrect?: boolean;
+  isSuperAdmin?: boolean;
+  serverNowIso?: string;
+  todayDate?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const [refNowMs] = useState(() => (serverNowIso ? Date.parse(serverNowIso) : Date.now()));
 
   const [tab, setTab] = useState<"records" | "attempts">("records");
   const [search, setSearch] = useState("");
@@ -53,6 +68,53 @@ export function AdminAttendanceClient({
   const [corrWorked, setCorrWorked] = useState(480);
   const [corrReason, setCorrReason] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Super Admin Manual Present/Absent modal
+  const [markOpen, setMarkOpen] = useState(false);
+  const [markUserId, setMarkUserId] = useState(employees[0]?.id || "");
+  const [markDate, setMarkDate] = useState(() => todayDate || new Date().toISOString().slice(0, 10));
+  const [markStatus, setMarkStatus] = useState<"present" | "absent">("present");
+  const [markHours, setMarkHours] = useState("8");
+  const [markReason, setMarkReason] = useState("Marked Present manually by Super Admin");
+  const [marking, setMarking] = useState(false);
+
+  const handleManualDayMark = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const emp = employees.find((x) => x.id === markUserId);
+    if (!emp) return;
+    setMarking(true);
+    try {
+      const workedMins =
+        markStatus === "present" ? Math.max(0, Math.round((Number(markHours) || 8) * 60)) : 0;
+      const res = await fetch("/api/admin/attendance/correct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: emp.id,
+          company_id: emp.company_id,
+          work_date: markDate,
+          status: markStatus,
+          worked_minutes: workedMins,
+          late_minutes: 0,
+          correction_reason: markReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Manual mark failed", description: data.error, type: "error" });
+        return;
+      }
+      toast({
+        title: `Marked ${markStatus === "present" ? "Present" : "Absent"}`,
+        description: `${emp.full_name} marked ${markStatus} for ${markDate}.`,
+        type: "success",
+      });
+      setMarkOpen(false);
+      router.refresh();
+    } finally {
+      setMarking(false);
+    }
+  };
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -112,7 +174,22 @@ export function AdminAttendanceClient({
             Inspect daily records, issue audited manual corrections, and review GPS punch attempts
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {isSuperAdmin && employees.length > 0 && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setMarkUserId(employees[0]?.id || "");
+                setMarkStatus("present");
+                setMarkHours("8");
+                setMarkReason("Marked Present manually by Super Admin");
+                setMarkOpen(true);
+              }}
+            >
+              <UserCheck className="h-4 w-4" />
+              Mark Day Present / Absent
+            </Button>
+          )}
           <Button
             variant={tab === "records" ? "primary" : "secondary"}
             size="sm"
@@ -185,7 +262,14 @@ export function AdminAttendanceClient({
                           )}
                         </td>
                         <td className="py-3 pr-4">{formatDistance(r.check_in_distance_m)}</td>
-                        <td className="py-3 pr-4">{formatMinutesAsHours(r.worked_minutes)}</td>
+                        <td className="py-3 pr-4">
+                          {formatMinutesAsHours(getEffectiveWorkedMinutes(r, refNowMs))}
+                          {r.check_in_at && !r.check_out_at && (
+                            <span className="ml-1 text-[10px] font-semibold text-emerald-500">
+                              (Live)
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3 pr-4">
                           <div className="flex items-center gap-1.5">
                             <StatusBadge status={r.status} />
@@ -318,6 +402,81 @@ export function AdminAttendanceClient({
           </div>
           <Button type="submit" disabled={saving} className="w-full">
             {saving ? "Saving..." : "Apply Audited Correction"}
+          </Button>
+        </form>
+      </Modal>
+
+      {/* Super Admin: Mark Employee Day Present / Absent */}
+      <Modal
+        open={markOpen}
+        onClose={() => setMarkOpen(false)}
+        title="Mark Employee Present / Absent"
+        description="Super Admin override to directly set an employee's day status and hours with audit logging."
+      >
+        <form onSubmit={handleManualDayMark} className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold">Employee</label>
+            <Select value={markUserId} onChange={(e) => setMarkUserId(e.target.value)} required>
+              {employees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.full_name} ({e.email})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Date</label>
+              <Input type="date" required value={markDate} onChange={(e) => setMarkDate(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Day Status</label>
+              <Select
+                value={markStatus}
+                onChange={(e) => {
+                  const next = e.target.value as "present" | "absent";
+                  setMarkStatus(next);
+                  setMarkHours(next === "present" ? "8" : "0");
+                  setMarkReason(
+                    next === "present"
+                      ? "Marked Present manually by Super Admin"
+                      : "Marked Absent manually by Super Admin"
+                  );
+                }}
+              >
+                <option value="present">Present</option>
+                <option value="absent">Absent</option>
+              </Select>
+            </div>
+          </div>
+          {markStatus === "present" && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Worked Duty Hours</label>
+              <Input
+                type="number"
+                min={0.5}
+                max={24}
+                step="0.5"
+                value={markHours}
+                onChange={(e) => setMarkHours(e.target.value)}
+              />
+            </div>
+          )}
+          <div>
+            <label className="mb-1 block text-xs font-semibold">Reason (Audit Trail)</label>
+            <Textarea
+              required
+              minLength={5}
+              rows={2}
+              value={markReason}
+              onChange={(e) => setMarkReason(e.target.value)}
+            />
+          </div>
+          <Button type="submit" disabled={marking} className="w-full">
+            <CheckCircle2 className="h-4 w-4" />
+            {marking
+              ? "Saving..."
+              : `Mark Employee ${markStatus === "present" ? "Present" : "Absent"}`}
           </Button>
         </form>
       </Modal>

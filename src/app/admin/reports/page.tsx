@@ -38,6 +38,7 @@ export default async function AdminReportsPage({
     <AdminReportsClient
       records={normalized as ReportRecord[]}
       companies={companies as Company[]}
+      serverNowIso={new Date().toISOString()}
     />
   );
 }

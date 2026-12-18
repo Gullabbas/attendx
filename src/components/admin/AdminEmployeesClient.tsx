@@ -39,7 +39,13 @@ import {
   formatCurrency,
   type LeaveWithPaidFlag,
 } from "@/lib/attendance/salary";
-import { formatDateInZone, formatMinutesAsHours, formatTimeInZone } from "@/lib/utils";
+import {
+  formatDateInZone,
+  formatMinutesAsHours,
+  formatTimeInZone,
+  getDateStringInZone,
+  getEffectiveWorkedMinutes,
+} from "@/lib/utils";
 import type {
   AttendanceRecord,
   Company,
@@ -83,6 +89,7 @@ export function AdminEmployeesClient({
   employeeBenefits = [],
   canManage,
   userRole,
+  serverNowIso,
 }: {
   employees: AdminEmployeeRow[];
   companies: Company[];
@@ -95,7 +102,9 @@ export function AdminEmployeesClient({
   employeeBenefits?: EmployeeBenefit[];
   canManage: boolean;
   userRole: UserRole;
+  serverNowIso?: string;
 }) {
+  const [refNowMs] = useState(() => (serverNowIso ? Date.parse(serverNowIso) : Date.now()));
   const router = useRouter();
   const { toast } = useToast();
 
@@ -192,7 +201,11 @@ export function AdminEmployeesClient({
       (r) => r.user_id === row.id && r.work_date.startsWith(payrollMonth)
     );
     const empLeaves = approvedLeaves.filter((l) => l.user_id === row.id);
-    const workedMinutes = empRecords.reduce((sum, r) => sum + (r.worked_minutes || 0), 0);
+    const empBreakMins = det?.break_minutes || 0;
+    const workedMinutes = empRecords.reduce(
+      (sum, r) => sum + getEffectiveWorkedMinutes(r, refNowMs, empBreakMins),
+      0
+    );
 
     const compHolidays = holidays
       .filter((h) => h.company_id === row.company_id && h.holiday_date.startsWith(payrollMonth))
@@ -209,6 +222,8 @@ export function AdminEmployeesClient({
       gracePeriodMinutes: Number(rule?.grace_period_minutes ?? 15),
       attendanceRecords: empRecords,
       approvedLeaves: empLeaves,
+      referenceNowMs: refNowMs,
+      defaultBreakMinutes: empBreakMins,
     });
 
     return {
@@ -484,33 +499,50 @@ export function AdminEmployeesClient({
   }, [historyTarget, recentAttendance]);
 
   const historyStats = useMemo(() => {
-    const cutoff = new Date();
-    cutoff.setUTCDate(cutoff.getUTCDate() - 29);
-    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const tz = (historyTarget && getCompany(historyTarget)?.timezone) || "Asia/Karachi";
+    const empBreakMins = historyTarget ? getDetails(historyTarget)?.break_minutes || 0 : 0;
+    const baseMs = refNowMs;
+    const dates: string[] = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(baseMs - i * 86400000);
+      dates.push(getDateStringInZone(d, tz));
+    }
+    const cutoffStr = dates[0] || "";
     const last30 = historyRecords.filter((r) => r.work_date >= cutoffStr);
 
-    const byDate = new Map(last30.map((r) => [r.work_date, r]));
-    const chartData = [];
-    for (let i = 29; i >= 0; i--) {
-      const d = new Date();
-      d.setUTCDate(d.getUTCDate() - i);
-      const iso = d.toISOString().slice(0, 10);
-      const rec = byDate.get(iso);
-      chartData.push({
-        date: iso.slice(5),
-        hours: rec ? Number(((rec.worked_minutes || 0) / 60).toFixed(1)) : 0,
-        status: rec?.status || "none",
-      });
+    const byDate = new Map<string, AttendanceRecord[]>();
+    for (const r of last30) {
+      const list = byDate.get(r.work_date) || [];
+      list.push(r);
+      byDate.set(r.work_date, list);
     }
+
+    const chartData = dates.map((iso) => {
+      const dayRecs = byDate.get(iso) || [];
+      const dayWorked = dayRecs.reduce(
+        (sum, r) => sum + getEffectiveWorkedMinutes(r, refNowMs, empBreakMins),
+        0
+      );
+      return {
+        date: iso.slice(5),
+        hours: Number((dayWorked / 60).toFixed(1)),
+        status: dayRecs[0]?.status || "none",
+      };
+    });
+
+    const totalMinutes = last30.reduce(
+      (sum, r) => sum + getEffectiveWorkedMinutes(r, refNowMs, empBreakMins),
+      0
+    );
 
     return {
       present: last30.filter((r) => r.status === "present").length,
       late: last30.filter((r) => r.status === "late").length,
       absent: last30.filter((r) => r.status === "absent").length,
-      totalMinutes: last30.reduce((sum, r) => sum + (r.worked_minutes || 0), 0),
+      totalMinutes,
       chartData,
     };
-  }, [historyRecords]);
+  }, [historyRecords, historyTarget, refNowMs]);
 
   const historySalary = useMemo(() => {
     if (!historyTarget || !canRowShowSalary(historyTarget.company_id)) return null;
@@ -570,6 +602,43 @@ export function AdminEmployeesClient({
       toast({ title: "Benefit removed", type: "info" });
       router.refresh();
     }
+  };
+
+  const handleQuickMarkAttendance = async (
+    emp: AdminEmployeeRow,
+    status: "present" | "absent"
+  ) => {
+    if (!emp.company_id) return;
+    const rule = ruleMap.get(emp.company_id);
+    const tz = getCompany(emp)?.timezone || "Asia/Karachi";
+    const todayStr = getDateStringInZone(new Date(refNowMs), tz);
+    const defaultMins =
+      status === "present" ? Math.round(Number(rule?.min_full_day_hours || 8) * 60) : 0;
+
+    const res = await fetch("/api/admin/attendance/correct", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: emp.id,
+        company_id: emp.company_id,
+        work_date: todayStr,
+        status,
+        worked_minutes: defaultMins,
+        late_minutes: 0,
+        correction_reason: `Marked ${status} manually by Super Admin`,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast({ title: "Update failed", description: data.error, type: "error" });
+      return;
+    }
+    toast({
+      title: `Marked ${status === "present" ? "Present" : "Absent"}`,
+      description: `${emp.full_name} set to ${status} for ${todayStr}.`,
+      type: "success",
+    });
+    router.refresh();
   };
 
   return (
@@ -1156,6 +1225,29 @@ export function AdminEmployeesClient({
               )}
             </div>
 
+            {userRole === "super_admin" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/55 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/55">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Super Admin Override (Today):
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => handleQuickMarkAttendance(historyTarget, "present")}
+                  >
+                    Mark Present
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => handleQuickMarkAttendance(historyTarget, "absent")}
+                  >
+                    Mark Absent
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-4 gap-2 text-center text-xs">
               <div className="rounded-xl bg-emerald-500/10 p-2">
                 <p className="text-[10px] text-slate-500">Present</p>
@@ -1198,7 +1290,15 @@ export function AdminEmployeesClient({
                       <p className="text-[11px] text-slate-500">
                         In: {formatTimeInZone(r.check_in_at)} · Out:{" "}
                         {formatTimeInZone(r.check_out_at)}{" "}
-                        {r.auto_checked_out ? "(Auto) " : ""}· {formatMinutesAsHours(r.worked_minutes)}
+                        {r.auto_checked_out ? "(Auto) " : ""}·{" "}
+                        {formatMinutesAsHours(
+                          getEffectiveWorkedMinutes(
+                            r,
+                            refNowMs,
+                            getDetails(historyTarget)?.break_minutes || 0
+                          )
+                        )}
+                        {r.check_in_at && !r.check_out_at ? " (Live)" : ""}
                       </p>
                     </div>
                     <StatusBadge status={r.status} />

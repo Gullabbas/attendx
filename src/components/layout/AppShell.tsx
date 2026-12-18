@@ -128,6 +128,7 @@ export function AppShell({
 
   const canSwitchCompany = canViewAllCompanies(profile.role, profile.company_id);
   const appName = platformSettings?.app_name || "AttendX";
+  const isCrystalGloss = platformSettings?.dashboard_style !== "classic_glass";
   const brandLogo = profile.role === "employee" && company?.logo_url ? company.logo_url : platformSettings?.logo_url || company?.logo_url || null;
 
   const buildHref = (href: string) => {
@@ -159,7 +160,14 @@ export function AppShell({
 
       <div className="mx-auto flex max-w-[1760px]">
         {/* Persistent Desktop Sidebar (lg: 1024px+ so tablets get spacious full-width layout) */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between border-r border-slate-200/70 bg-white/65 p-4 backdrop-blur-2xl dark:border-slate-800/80 dark:bg-slate-950/65 lg:flex xl:w-68">
+        <aside
+          className={cn(
+            "sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between p-4 backdrop-blur-2xl lg:flex xl:w-68",
+            isCrystalGloss
+              ? "sidebar-crystal"
+              : "border-r border-slate-200/70 bg-white/65 dark:border-slate-800/80 dark:bg-slate-950/65"
+          )}
+        >
           <div className="space-y-6 overflow-y-auto pr-1">
             <div className="flex items-center gap-3 px-2 pt-1">
               {brandLogo ? (
@@ -198,8 +206,10 @@ export function AppShell({
                     className={cn(
                       "flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all",
                       active
-                        ? "btn-3d-primary text-white"
-                        : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
+                        ? isCrystalGloss
+                          ? "nav-pill-crystal-active font-bold"
+                          : "btn-3d-primary text-white"
+                        : "text-slate-700 hover:bg-white/45 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800/60 dark:hover:text-white"
                     )}
                   >
                     <span className="flex items-center gap-3">
@@ -224,7 +234,17 @@ export function AppShell({
             </nav>
           </div>
 
-          <div className="space-y-2 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+          <div className="space-y-2 border-t border-white/30 pt-3 dark:border-slate-800">
+            {isCrystalGloss && (
+              <div className="hidden rounded-2xl border border-white/70 bg-gradient-to-br from-blue-500/25 via-indigo-500/25 to-purple-500/25 p-3 text-center shadow-inner backdrop-blur-md xl:block dark:border-white/15">
+                <div className="mx-auto mb-1.5 flex h-8 w-8 items-center justify-center rounded-xl border border-white/60 bg-white/40 text-indigo-700 shadow dark:bg-slate-800/60 dark:text-sky-300">
+                  <CalendarDays className="h-4 w-4" />
+                </div>
+                <p className="text-[11px] font-bold leading-snug text-slate-800 dark:text-white">
+                  Track, Manage &amp; Grow Your Team
+                </p>
+              </div>
+            )}
             <div className="glass-card flex items-center gap-3 rounded-2xl p-2.5">
               <div className="brand-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow">
                 {profile.full_name

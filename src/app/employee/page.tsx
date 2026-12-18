@@ -73,6 +73,7 @@ export default async function EmployeeHomePage() {
       shift={shift}
       todayRecords={(records as AttendanceRecord[]) || []}
       breakMinutes={details?.break_minutes ?? 0}
+      serverNowIso={new Date().toISOString()}
     />
   );
 }

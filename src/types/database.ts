@@ -58,6 +58,7 @@ export interface PlatformSettings {
   enable_3d_effects: boolean;
   enable_animations: boolean;
   login_bg_style: "mesh" | "aurora" | "minimal";
+  dashboard_style?: "crystal_gloss" | "classic_glass";
 }
 
 export interface Office {

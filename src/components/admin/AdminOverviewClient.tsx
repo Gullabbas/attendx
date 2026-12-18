@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertOctagon,
+  ArrowRight,
   CalendarOff,
+  Check,
   CheckCircle2,
   Clock,
   KeyRound,
@@ -13,11 +16,15 @@ import {
   RefreshCw,
   ShieldAlert,
   UserCheck,
+  Users,
   UserX,
+  X,
 } from "lucide-react";
 import { Badge, Button, GlassCard, Input, Modal, StatusBadge } from "@/components/ui/primitives";
 import { Motion3DCard, MotionFadeIn } from "@/components/ui/MotionPrimitives";
 import {
+  AttendancePillBarChart,
+  AttendanceSummaryDonut,
   AttendanceTrendChart,
   BreakdownBarChart,
   type DailyTrendPoint,
@@ -33,12 +40,32 @@ export interface OverviewFeedItem {
   id: string;
   userName: string;
   companyName: string;
+  department?: string;
   officeName: string;
   status: AttendanceStatus;
   checkInAt: string | null;
   lateMinutes: number;
   distanceM: number | null;
   timezone: string;
+}
+
+export interface TodayRosterItem {
+  id: string;
+  userName: string;
+  department: string;
+  checkInAt: string | null;
+  status: AttendanceStatus;
+  timezone: string;
+}
+
+export interface AbsenteeItem {
+  id: string;
+  name: string;
+  companyId: string;
+  company: string;
+  department: string;
+  workDate: string;
+  isMarkedAbsent?: boolean;
 }
 
 export interface SuspiciousAttemptItem {
@@ -56,7 +83,9 @@ export interface SuspiciousAttemptItem {
 }
 
 export function AdminOverviewClient({
+  adminName = "Admin",
   userRole,
+  dashboardStyle = "crystal_gloss",
   assignedCompanyName,
   selectedCompanyId,
   totals,
@@ -66,12 +95,15 @@ export function AdminOverviewClient({
   companyBreakdown,
   departmentBreakdown,
   liveFeed,
+  todayRoster = [],
   topLateComers,
   absentees,
   suspiciousAttempts,
   resetRequests = [],
 }: {
+  adminName?: string;
   userRole: UserRole;
+  dashboardStyle?: "crystal_gloss" | "classic_glass";
   assignedCompanyName: string | null;
   selectedCompanyId: string | null;
   totals: {
@@ -87,8 +119,9 @@ export function AdminOverviewClient({
   companyBreakdown: GroupBreakdownPoint[];
   departmentBreakdown: GroupBreakdownPoint[];
   liveFeed: OverviewFeedItem[];
+  todayRoster?: TodayRosterItem[];
   topLateComers: { name: string; company: string; lateMinutes: number; lateCount: number }[];
-  absentees: { id: string; name: string; company: string; department: string }[];
+  absentees: AbsenteeItem[];
   suspiciousAttempts: SuspiciousAttemptItem[];
   resetRequests?: PasswordResetRequest[];
 }) {
@@ -96,11 +129,13 @@ export function AdminOverviewClient({
   const { toast } = useToast();
   const isSuperAdmin = userRole === "super_admin";
   const isSupervisor = userRole === "supervisor";
+  const isCrystalGloss = dashboardStyle === "crystal_gloss";
   const canRunEod = canCorrectAttendanceOrLeaves(userRole);
 
   const [trendRange, setTrendRange] = useState<"7d" | "30d">(isSupervisor ? "30d" : "7d");
   const [runningEod, setRunningEod] = useState(false);
   const [realtimeActive, setRealtimeActive] = useState(false);
+  const [markingId, setMarkingId] = useState<string | null>(null);
   const [resolvingReq, setResolvingReq] = useState<PasswordResetRequest | null>(null);
   const [resolvePassword, setResolvePassword] = useState("TempReset@123");
   const [savingResolve, setSavingResolve] = useState(false);
@@ -214,6 +249,41 @@ export function AdminOverviewClient({
     }
   };
 
+  const handleQuickMarkAbsentee = async (
+    item: AbsenteeItem,
+    status: "present" | "absent"
+  ) => {
+    if (!item.companyId) return;
+    setMarkingId(item.id);
+    try {
+      const res = await fetch("/api/admin/attendance/correct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: item.id,
+          company_id: item.companyId,
+          work_date: item.workDate,
+          status,
+          late_minutes: 0,
+          correction_reason: `Marked ${status} manually by Super Admin from Dashboard`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Update failed", description: data.error, type: "error" });
+        return;
+      }
+      toast({
+        title: `Marked ${status === "present" ? "Present" : "Absent"}`,
+        description: `${item.name} updated for ${item.workDate}.`,
+        type: "success",
+      });
+      router.refresh();
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
   const activeTrend = trendRange === "30d" ? trendData30d : trendData7d;
 
   return (
@@ -224,17 +294,19 @@ export function AdminOverviewClient({
             <h1 className="text-2xl font-extrabold tracking-tight">
               {isSupervisor && assignedCompanyName
                 ? `${assignedCompanyName} — Monthly Overview`
-                : "Operations Overview"}
+                : isCrystalGloss
+                  ? "Dashboard"
+                  : "Operations Overview"}
             </h1>
             <Badge tone={realtimeActive ? "success" : "info"}>
               <Activity className="h-3 w-3" />
-              {realtimeActive ? "Realtime Live" : "Synced"}
+              {realtimeActive ? "Live" : "Synced"}
             </Badge>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
             {isSupervisor
               ? "Assigned company monthly attendance trends and employee activity"
-              : "Today's attendance metrics, live geofenced punches, and monthly trends"}
+              : `Welcome back, ${adminName} 👋`}
           </p>
         </div>
 
@@ -253,69 +325,151 @@ export function AdminOverviewClient({
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <Motion3DCard delay={0.02}>
-          <GlassCard interactive className="p-4">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Present</span>
-              <UserCheck className="h-4 w-4 text-emerald-500" />
+      {isCrystalGloss ? (
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <Motion3DCard delay={0.02}>
+            <div className="glass-card glass-card-3d kpi-gloss-emerald flex items-center gap-4 rounded-3xl p-4 sm:p-5">
+              <div className="orb-3d-emerald flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white">
+                <Users className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Total Employees
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-2">
+                  <p className="text-2xl font-extrabold tracking-tight">{totals.totalEmployees}</p>
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                    Active
+                  </span>
+                </div>
+              </div>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-emerald-500">{totals.present}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">of {totals.totalEmployees} active</p>
-          </GlassCard>
-        </Motion3DCard>
+          </Motion3DCard>
 
-        <Motion3DCard delay={0.04}>
-          <GlassCard interactive className="p-4">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Late</span>
-              <Clock className="h-4 w-4 text-amber-500" />
+          <Motion3DCard delay={0.04}>
+            <div className="glass-card glass-card-3d kpi-gloss-blue flex items-center gap-4 rounded-3xl p-4 sm:p-5">
+              <div className="orb-3d-blue flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Present Today
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-2">
+                  <p className="text-2xl font-extrabold tracking-tight">{totals.present + totals.late}</p>
+                  <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300">
+                    {attendanceRate}%
+                  </span>
+                </div>
+              </div>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-amber-500">{totals.late}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">past grace period</p>
-          </GlassCard>
-        </Motion3DCard>
+          </Motion3DCard>
 
-        <Motion3DCard delay={0.06}>
-          <GlassCard interactive className="p-4">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Absent</span>
-              <UserX className="h-4 w-4 text-rose-500" />
+          <Motion3DCard delay={0.06}>
+            <div className="glass-card glass-card-3d kpi-gloss-amber flex items-center gap-4 rounded-3xl p-4 sm:p-5">
+              <div className="orb-3d-amber flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white">
+                <Clock className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Late / On Leave
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-2">
+                  <p className="text-2xl font-extrabold tracking-tight">
+                    {totals.late} / {totals.onLeave}
+                  </p>
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                    Today
+                  </span>
+                </div>
+              </div>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-rose-500">{totals.absent}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">no punch today</p>
-          </GlassCard>
-        </Motion3DCard>
+          </Motion3DCard>
 
-        <Motion3DCard delay={0.08}>
-          <GlassCard interactive className="p-4">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>On Leave</span>
-              <CalendarOff className="h-4 w-4 text-cyan-500" />
+          <Motion3DCard delay={0.08}>
+            <div className="glass-card glass-card-3d kpi-gloss-rose flex items-center gap-4 rounded-3xl p-4 sm:p-5">
+              <div className="orb-3d-rose flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white">
+                <UserX className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Absent Today
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-2">
+                  <p className="text-2xl font-extrabold tracking-tight">{totals.absent}</p>
+                  <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                    Pending
+                  </span>
+                </div>
+              </div>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-cyan-500">{totals.onLeave}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">approved today</p>
-          </GlassCard>
-        </Motion3DCard>
+          </Motion3DCard>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          <Motion3DCard delay={0.02}>
+            <GlassCard interactive className="p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Present</span>
+                <UserCheck className="h-4 w-4 text-emerald-500" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-emerald-500">{totals.present}</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">of {totals.totalEmployees} active</p>
+            </GlassCard>
+          </Motion3DCard>
 
-        <Motion3DCard delay={0.1} className="col-span-2 sm:col-span-2 xl:col-span-1">
-          <GlassCard interactive className="p-4">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Attendance Rate</span>
-              <CheckCircle2 className="h-4 w-4 text-indigo-500" />
-            </div>
-            <p className="brand-gradient-text mt-2 text-2xl font-extrabold">{attendanceRate}%</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">present + late / workforce</p>
-          </GlassCard>
-        </Motion3DCard>
-      </div>
+          <Motion3DCard delay={0.04}>
+            <GlassCard interactive className="p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Late</span>
+                <Clock className="h-4 w-4 text-amber-500" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-amber-500">{totals.late}</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">past grace period</p>
+            </GlassCard>
+          </Motion3DCard>
 
-      {/* Charts */}
+          <Motion3DCard delay={0.06}>
+            <GlassCard interactive className="p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Absent</span>
+                <UserX className="h-4 w-4 text-rose-500" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-rose-500">{totals.absent}</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">no punch today</p>
+            </GlassCard>
+          </Motion3DCard>
+
+          <Motion3DCard delay={0.08}>
+            <GlassCard interactive className="p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>On Leave</span>
+                <CalendarOff className="h-4 w-4 text-cyan-500" />
+              </div>
+              <p className="mt-2 text-2xl font-extrabold text-cyan-500">{totals.onLeave}</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">approved today</p>
+            </GlassCard>
+          </Motion3DCard>
+
+          <Motion3DCard delay={0.1} className="col-span-2 sm:col-span-2 xl:col-span-1">
+            <GlassCard interactive className="p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Attendance Rate</span>
+                <CheckCircle2 className="h-4 w-4 text-indigo-500" />
+              </div>
+              <p className="brand-gradient-text mt-2 text-2xl font-extrabold">{attendanceRate}%</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">present + late / workforce</p>
+            </GlassCard>
+          </Motion3DCard>
+        </div>
+      )}
+
+      {/* Main Analytics + Real-Time Check-In Row */}
       <MotionFadeIn delay={0.08} className="grid gap-6 lg:grid-cols-12">
         <GlassCard interactive className="min-w-0 lg:col-span-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold">
-              {trendRange === "30d" ? "30-Day Monthly Attendance Graph" : "7-Day Attendance Trend"}
+              {trendRange === "30d" ? "30-Day Monthly Attendance Overview" : "Attendance Overview (7 Days)"}
             </h2>
             <div className="flex gap-1.5">
               <Button
@@ -330,58 +484,140 @@ export function AdminOverviewClient({
                 variant={trendRange === "30d" ? "primary" : "secondary"}
                 onClick={() => setTrendRange("30d")}
               >
-                30 Days (Monthly)
+                30 Days
               </Button>
             </div>
           </div>
-          <AttendanceTrendChart data={activeTrend} />
+          {isCrystalGloss ? (
+            <AttendancePillBarChart data={activeTrend} />
+          ) : (
+            <AttendanceTrendChart data={activeTrend} />
+          )}
         </GlassCard>
 
+        {/* Real-Time Check-in Card (Image 4 Style) */}
         <GlassCard interactive className="min-w-0 lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold">Real-Time Check-in</h2>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              Live
+            </span>
+          </div>
+          {liveFeed.length === 0 ? (
+            <p className="py-12 text-center text-xs text-slate-500">No check-ins recorded yet today.</p>
+          ) : (
+            <div className="max-h-64 space-y-2.5 overflow-y-auto pr-1">
+              {liveFeed.map((item) => {
+                const initials = item.userName
+                  .split(" ")
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase();
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/60 bg-white/60 p-2.5 text-xs shadow-sm dark:border-slate-800 dark:bg-slate-900/55"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="brand-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white shadow">
+                        {initials}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-bold">{item.userName}</p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {item.department || item.companyName} · {item.officeName} ·{" "}
+                          {formatDistance(item.distanceM)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold">
+                        {formatTimeInZone(item.checkInAt, item.timezone)}
+                      </span>
+                      <StatusBadge status={item.status} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </GlassCard>
+      </MotionFadeIn>
+
+      {/* Today's Attendance Roster + Attendance Summary Donut */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <GlassCard className="min-w-0 lg:col-span-7">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold">Today&apos;s Attendance ({todayRoster.length})</h2>
+            <Link
+              href="/admin/attendance"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline dark:text-sky-400"
+            >
+              View All
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          {todayRoster.length === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-500">No attendance entries yet today.</p>
+          ) : (
+            <div className="max-h-60 overflow-x-auto overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200/70 text-[11px] text-slate-500 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2 pr-3">Employee</th>
+                    <th className="py-2 pr-3">Department</th>
+                    <th className="py-2 pr-3">Check-in</th>
+                    <th className="py-2 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800/70">
+                  {todayRoster.map((row) => (
+                    <tr key={row.id}>
+                      <td className="py-2.5 pr-3 font-bold">{row.userName}</td>
+                      <td className="py-2.5 pr-3 text-slate-500">{row.department}</td>
+                      <td className="py-2.5 pr-3 font-mono text-[11px]">
+                        {formatTimeInZone(row.checkInAt, row.timezone)}
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <StatusBadge status={row.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </GlassCard>
+
+        <GlassCard className="min-w-0 lg:col-span-5">
+          <h2 className="mb-3 text-sm font-bold">Attendance Summary</h2>
+          <AttendanceSummaryDonut
+            present={totals.present}
+            late={totals.late}
+            onLeave={totals.onLeave}
+            absent={totals.absent}
+            attendanceRate={attendanceRate}
+          />
+        </GlassCard>
+      </div>
+
+      {/* Company & Department Breakdown Row */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <GlassCard interactive className={`min-w-0 ${isSupervisor ? "lg:col-span-12" : "lg:col-span-6"}`}>
           <h2 className="mb-3 text-sm font-bold">
             {isSupervisor ? "Department Breakdown (30 Days)" : "By Company (30 Days)"}
           </h2>
           <BreakdownBarChart data={isSupervisor ? departmentBreakdown : companyBreakdown} />
         </GlassCard>
-      </MotionFadeIn>
 
-      <div className="grid gap-6 lg:grid-cols-12">
         {!isSupervisor && (
-          <GlassCard className="min-w-0 lg:col-span-6">
+          <GlassCard interactive className="min-w-0 lg:col-span-6">
             <h2 className="mb-3 text-sm font-bold">By Department (Last 30 Days)</h2>
             <BreakdownBarChart data={departmentBreakdown} />
           </GlassCard>
         )}
-
-        {/* Live Check-In Feed */}
-        <GlassCard className={`min-w-0 ${isSupervisor ? "lg:col-span-12" : "lg:col-span-6"}`}>
-          <h2 className="mb-3 text-sm font-bold">Live Check-In Feed (Today)</h2>
-          {liveFeed.length === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-500">No check-ins recorded yet today.</p>
-          ) : (
-            <div className="max-h-64 space-y-2.5 overflow-y-auto pr-1">
-              {liveFeed.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-white/50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/50"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold">{item.userName}</p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      {item.companyName} · {item.officeName} · {formatDistance(item.distanceM)}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="font-mono text-[11px]">
-                      {formatTimeInZone(item.checkInAt, item.timezone)}
-                    </span>
-                    <StatusBadge status={item.status} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </GlassCard>
       </div>
 
       {/* Bottom Operational Panels */}
@@ -419,15 +655,45 @@ export function AdminOverviewClient({
               {absentees.map((a) => (
                 <div
                   key={a.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-200/60 bg-white/50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/50"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/60 bg-white/50 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/50"
                 >
-                  <div>
-                    <p className="font-semibold">{a.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{a.name}</p>
+                    <p className="truncate text-[11px] text-slate-500">
                       {a.company} · {a.department}
                     </p>
                   </div>
-                  <Badge tone="danger">Absent</Badge>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {isSuperAdmin ? (
+                      <>
+                        <Button
+                          size="sm"
+                          disabled={markingId === a.id}
+                          onClick={() => handleQuickMarkAbsentee(a, "present")}
+                          title="Mark Present Today"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Present
+                        </Button>
+                        {!a.isMarkedAbsent ? (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={markingId === a.id}
+                            onClick={() => handleQuickMarkAbsentee(a, "absent")}
+                            title="Mark Absent Today"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Absent
+                          </Button>
+                        ) : (
+                          <Badge tone="danger">Marked Absent</Badge>
+                        )}
+                      </>
+                    ) : (
+                      <Badge tone="danger">Absent</Badge>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

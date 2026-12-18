@@ -268,6 +268,7 @@ export const platformSettingsSchema = z.object({
   enable_3d_effects: z.boolean(),
   enable_animations: z.boolean(),
   login_bg_style: z.enum(["mesh", "aurora", "minimal"]),
+  dashboard_style: z.enum(["crystal_gloss", "classic_glass"]).optional().default("crystal_gloss"),
 });
 
 export const passwordResetRequestSchema = z.object({

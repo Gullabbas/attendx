@@ -56,6 +56,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body
         data-3d={String(settings.enable_3d_effects)}
         data-animations={String(settings.enable_animations)}
+        data-dashboard-style={settings.dashboard_style || "crystal_gloss"}
         style={
           {
             "--brand-indigo": settings.primary_color,
