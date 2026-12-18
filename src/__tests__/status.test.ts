@@ -31,9 +31,10 @@ describe("Attendance Status & Shift Calculations", () => {
     ).toEqual({ status: "present", lateMinutes: 12 });
   });
 
-  it("marks late when past grace period, and half_day past threshold", () => {
+  it("marks late when past grace period, and half_day at or past threshold", () => {
     const shiftStart = new Date("2026-12-10T04:00:00Z");
     const lateCheckIn = new Date("2026-12-10T04:35:00Z");
+    const exactThresholdCheckIn = new Date("2026-12-10T06:00:00Z"); // exactly 120m late
     const veryLateCheckIn = new Date("2026-12-10T06:30:00Z");
 
     expect(
@@ -47,6 +48,15 @@ describe("Attendance Status & Shift Calculations", () => {
 
     expect(
       calculateCheckInStatus({
+        checkInTime: exactThresholdCheckIn,
+        shiftStartTime: shiftStart,
+        gracePeriodMinutes: 15,
+        halfDayThresholdMinutes: 120,
+      })
+    ).toEqual({ status: "half_day", lateMinutes: 120 });
+
+    expect(
+      calculateCheckInStatus({
         checkInTime: veryLateCheckIn,
         shiftStartTime: shiftStart,
         gracePeriodMinutes: 15,
@@ -55,14 +65,31 @@ describe("Attendance Status & Shift Calculations", () => {
     ).toEqual({ status: "half_day", lateMinutes: 150 });
   });
 
-  it("computes worked hours, overtime, early leave, and short-day downgrade", () => {
-    const checkIn = new Date("2026-12-10T04:00:00Z");
-    const shiftEnd = new Date("2026-12-10T13:00:00Z"); // 9h shift
+  it("keeps present status when arriving within grace period and finishing shift, and downgrades only under min half-day hours", () => {
+    const checkIn = new Date("2026-12-10T06:14:00Z"); // 11:14 AM PKT (within 15m grace of 11:00 AM)
+    const shiftEnd = new Date("2026-12-10T15:00:00Z"); // 08:00 PM PKT (9h shift)
 
-    const overtimeOut = new Date("2026-12-10T13:30:00Z"); // 570m worked (9.5h)
+    // Checked out at 08:00 PM -> 8h 46m worked even with minFullDayHours=9 stays present
     expect(
       calculateCheckOutMetrics({
         checkInTime: checkIn,
+        checkOutTime: shiftEnd,
+        shiftEndTime: shiftEnd,
+        initialStatus: "present",
+        minFullDayHours: 9,
+        minHalfDayHours: 4,
+      })
+    ).toEqual({
+      workedMinutes: 526,
+      overtimeMinutes: 0,
+      earlyLeaveMinutes: 0,
+      status: "present",
+    });
+
+    const overtimeOut = new Date("2026-12-10T15:30:00Z"); // 556m worked
+    expect(
+      calculateCheckOutMetrics({
+        checkInTime: new Date("2026-12-10T06:00:00Z"),
         checkOutTime: overtimeOut,
         shiftEndTime: shiftEnd,
         initialStatus: "present",
@@ -76,14 +103,14 @@ describe("Attendance Status & Shift Calculations", () => {
       status: "present",
     });
 
-    const shortOut = new Date("2026-12-10T07:00:00Z"); // 180m worked (3h)
+    const shortOut = new Date("2026-12-10T09:00:00Z"); // 166m worked (< 4h)
     expect(
       calculateCheckOutMetrics({
         checkInTime: checkIn,
         checkOutTime: shortOut,
         shiftEndTime: shiftEnd,
         initialStatus: "present",
-        minFullDayHours: 8,
+        minFullDayHours: 9,
         minHalfDayHours: 4,
       }).status
     ).toBe("half_day");

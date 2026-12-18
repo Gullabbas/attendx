@@ -21,7 +21,7 @@ export function calculateCheckInStatus({
   const diffMs = checkInTime.getTime() - shiftStartTime.getTime();
   const lateMinutes = Math.max(0, Math.floor(diffMs / 60000));
 
-  if (lateMinutes > halfDayThresholdMinutes) {
+  if (lateMinutes >= halfDayThresholdMinutes) {
     return { status: "half_day", lateMinutes };
   }
   if (lateMinutes > gracePeriodMinutes) {
@@ -69,8 +69,6 @@ export function calculateCheckOutMetrics({
 
   let status = initialStatus;
   if (workedMinutes < halfDayTargetMinutes) {
-    status = "half_day";
-  } else if (workedMinutes < fullDayTargetMinutes && status === "present") {
     status = "half_day";
   }
 
