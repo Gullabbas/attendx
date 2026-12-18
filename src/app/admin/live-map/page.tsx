@@ -29,7 +29,7 @@ export default async function AdminLiveMapPage({
   let offQuery = admin.from("offices").select("*, company:companies(name)").eq("is_active", true);
   let recQuery = admin
     .from("attendance_records")
-    .select("*, profile:profiles(full_name), company:companies(name, timezone), office:offices(name)")
+    .select("*, profile:profiles!user_id(full_name), company:companies(name, timezone), office:offices(name)")
     .eq("work_date", todayStr)
     .not("check_in_at", "is", null)
     .is("check_out_at", null);

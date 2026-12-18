@@ -15,7 +15,7 @@ export default async function AdminLeavesPage({
   const admin = createAdminClient();
   let query = admin
     .from("leaves")
-    .select("*, profile:profiles(full_name, email), company:companies(name), leave_type:leave_types(name, color)")
+    .select("*, profile:profiles!user_id(full_name, email), company:companies(name), leave_type:leave_types(name, color)")
     .order("created_at", { ascending: false })
     .limit(100);
 

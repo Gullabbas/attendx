@@ -19,7 +19,7 @@ export default async function AdminReportsPage({
   let query = admin
     .from("attendance_records")
     .select(
-      "*, profile:profiles(full_name, email, employee_code), company:companies(name, timezone), office:offices(name)"
+      "*, profile:profiles!user_id(full_name, email, employee_code), company:companies(name, timezone), office:offices(name)"
     )
     .order("work_date", { ascending: false })
     .limit(500);

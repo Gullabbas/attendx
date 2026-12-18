@@ -495,7 +495,7 @@ export function AdminSettingsClient({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="mb-1 block text-xs font-semibold">Primary Color</label>
                 <Input
@@ -582,8 +582,8 @@ export function AdminSettingsClient({
                     }))
                   }
                 >
-                  <option value="crystal_gloss">Crystal Glossy 3D (Pastel Iridescent Glass)</option>
-                  <option value="classic_glass">Classic Glass (Standard)</option>
+                  <option value="crystal_gloss">Crystal Glossy 3D</option>
+                  <option value="classic_glass">Classic Glass</option>
                 </Select>
               </div>
             </div>
