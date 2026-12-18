@@ -112,8 +112,7 @@ export function getDateStringInZone(date: Date = new Date(), timeZone = "Asia/Ka
  * Computes effective worked minutes for an attendance record:
  * - Checked-out records return stored `worked_minutes`.
  * - Active checked-in sessions (`check_in_at` set, `check_out_at` null)
- *   compute live elapsed minutes up to `referenceNowMs`, deducting break only
- *   when total span >= 240 minutes (4h), matching Postgres `mark_attendance`.
+ *   return exact live elapsed minutes up to `referenceNowMs` (no mid-shift break deduction).
  */
 export function getEffectiveWorkedMinutes(
   record: {
@@ -123,8 +122,9 @@ export function getEffectiveWorkedMinutes(
     break_minutes?: number | null;
   },
   referenceNowMs: number = Date.now(),
-  defaultBreakMinutes = 0
+  _defaultBreakMinutes = 0
 ): number {
+  void _defaultBreakMinutes;
   if (record.check_out_at || !record.check_in_at) {
     return Math.max(0, Number(record.worked_minutes) || 0);
   }
@@ -132,8 +132,5 @@ export function getEffectiveWorkedMinutes(
   if (!Number.isFinite(checkInMs)) {
     return Math.max(0, Number(record.worked_minutes) || 0);
   }
-  const grossMins = Math.max(0, Math.floor((referenceNowMs - checkInMs) / 60000));
-  const breakMins = Math.max(0, Number(record.break_minutes ?? defaultBreakMinutes) || 0);
-  const appliedBreak = grossMins >= 240 ? breakMins : 0;
-  return Math.max(0, grossMins - appliedBreak);
+  return Math.max(0, Math.floor((referenceNowMs - checkInMs) / 60000));
 }

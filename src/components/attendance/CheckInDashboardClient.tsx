@@ -101,7 +101,7 @@ export function CheckInDashboardClient({
           hour: "2-digit",
           minute: "2-digit",
           hour12: false,
-        }).format(new Date());
+        }).format(new Date(Date.now() + serverOffsetMs));
         if (hhmm >= endStr) {
           router.refresh();
         }
@@ -110,7 +110,7 @@ export function CheckInDashboardClient({
       }
     }, 20000);
     return () => window.clearInterval(id);
-  }, [openSession, shift, timezone, router]);
+  }, [openSession, shift, timezone, router, serverOffsetMs]);
 
   const latestRecord = todayRecords[0] || null;
   const isCheckedIn = Boolean(openSession);

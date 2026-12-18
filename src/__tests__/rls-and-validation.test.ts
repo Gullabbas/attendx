@@ -430,17 +430,17 @@ describe("RLS SQL Migrations & Zod Validation", () => {
     );
     expect(liveShortSpan).toBe(166);
 
-    const liveWithBreak = getEffectiveWorkedMinutes(
+    const liveFiveHourSpan = getEffectiveWorkedMinutes(
       {
-        check_in_at: "2026-12-18T06:05:00.000Z",
+        check_in_at: "2026-12-18T06:05:00.000Z", // 11:05 AM PKT
         check_out_at: null,
         worked_minutes: 0,
         break_minutes: 60,
       },
-      Date.parse("2026-12-18T11:05:00.000Z"), // 5h elapsed >= 4h -> deducts 60m break = 240m
+      Date.parse("2026-12-18T11:20:00.000Z"), // 04:20 PM PKT (5h 15m elapsed -> exact 315m live, no mid-shift break deduction)
       60
     );
-    expect(liveWithBreak).toBe(240);
+    expect(liveFiveHourSpan).toBe(315);
 
     expect(
       platformSettingsSchema.safeParse({
