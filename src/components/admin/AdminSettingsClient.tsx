@@ -816,78 +816,81 @@ export function AdminSettingsClient({
         open={teamModalOpen}
         onClose={() => setTeamModalOpen(false)}
         title={editingMember ? `Edit ${editingMember.full_name}` : "Add Portal Team Account"}
+        size="lg"
       >
         <form onSubmit={handleSaveMember} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Full Name</label>
-            <Input required value={mName} onChange={(e) => setMName(e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Email Address</label>
-            <Input
-              type="email"
-              required
-              value={mEmail}
-              onChange={(e) => setMEmail(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Role</label>
-            <Select
-              value={mRole}
-              onChange={(e) =>
-                setMRole(
-                  e.target.value as "super_admin" | "company_admin" | "manager" | "supervisor"
-                )
-              }
-            >
-              {isSuperAdmin && (
-                <>
-                  <option value="super_admin">Super Admin — Full Product Access (Removable)</option>
-                  <option value="company_admin">Company Admin — Full Access for Assigned Company</option>
-                </>
-              )}
-              <option value="manager">Manager — Employees & Calculated Salary (If Enabled)</option>
-              <option value="supervisor">
-                Supervisor — Assigned Company Monthly Graph & Details Only
-              </option>
-            </Select>
-          </div>
-          {isSuperAdmin && mRole !== "super_admin" && (
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold">
-                {mRole === "manager" ? "Company Scope" : "Assigned Company"}
-              </label>
-              <Select
-                required={mRole !== "manager"}
-                value={mCompanyId}
-                onChange={(e) => setMCompanyId(e.target.value)}
-              >
-                {mRole === "manager" && <option value="">All Companies (Global Manager)</option>}
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              <label className="mb-1 block text-xs font-semibold">Full Name</label>
+              <Input required value={mName} onChange={(e) => setMName(e.target.value)} />
             </div>
-          )}
-          {(!editingMember || isPrimaryOwner || (profile.role === "company_admin" && editingMember.id !== profile.id)) && (
             <div>
-              <label className="mb-1 block text-xs font-semibold">
-                {editingMember
-                  ? "Reset Password (optional, min 8 chars)"
-                  : "Temporary Password (min 8 chars — prompt change on 1st login)"}
-              </label>
+              <label className="mb-1 block text-xs font-semibold">Email Address</label>
               <Input
-                type="password"
-                required={!editingMember}
-                minLength={editingMember ? undefined : 8}
-                value={mPassword}
-                onChange={(e) => setMPassword(e.target.value)}
+                type="email"
+                required
+                value={mEmail}
+                onChange={(e) => setMEmail(e.target.value)}
               />
             </div>
-          )}
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Role</label>
+              <Select
+                value={mRole}
+                onChange={(e) =>
+                  setMRole(
+                    e.target.value as "super_admin" | "company_admin" | "manager" | "supervisor"
+                  )
+                }
+              >
+                {isSuperAdmin && (
+                  <>
+                    <option value="super_admin">Super Admin — Full Product Access (Removable)</option>
+                    <option value="company_admin">Company Admin — Full Access for Assigned Company</option>
+                  </>
+                )}
+                <option value="manager">Manager — Employees &amp; Calculated Salary (If Enabled)</option>
+                <option value="supervisor">
+                  Supervisor — Assigned Company Monthly Graph &amp; Details Only
+                </option>
+              </Select>
+            </div>
+            {isSuperAdmin && mRole !== "super_admin" && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold">
+                  {mRole === "manager" ? "Company Scope" : "Assigned Company"}
+                </label>
+                <Select
+                  required={mRole !== "manager"}
+                  value={mCompanyId}
+                  onChange={(e) => setMCompanyId(e.target.value)}
+                >
+                  {mRole === "manager" && <option value="">All Companies (Global Manager)</option>}
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            {(!editingMember || isPrimaryOwner || (profile.role === "company_admin" && editingMember.id !== profile.id)) && (
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold">
+                  {editingMember
+                    ? "Reset Password (optional, min 8 chars)"
+                    : "Temporary Password (min 8 chars — prompt change on 1st login)"}
+                </label>
+                <Input
+                  type="password"
+                  required={!editingMember}
+                  minLength={editingMember ? undefined : 8}
+                  value={mPassword}
+                  onChange={(e) => setMPassword(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
           <Button type="submit" disabled={savingMember} className="w-full">
             {savingMember
               ? "Saving..."

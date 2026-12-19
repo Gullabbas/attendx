@@ -894,9 +894,10 @@ export function AdminEmployeesClient({
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? `Edit ${editing.full_name}` : "Add New Employee"}
+        size="xl"
       >
-        <form onSubmit={handleSave} className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold">Full Name</label>
               <Input required value={fullName} onChange={(e) => setFullName(e.target.value)} />
@@ -905,27 +906,23 @@ export function AdminEmployeesClient({
               <label className="mb-1 block text-xs font-semibold">Employee ID / Code</label>
               <Input value={empCode} onChange={(e) => setEmpCode(e.target.value)} placeholder="AAA-106" />
             </div>
-          </div>
-
-          {!editing && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Email</label>
-                <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Temporary Password</label>
-                <Input
-                  required
-                  minLength={8}
-                  value={tempPassword}
-                  onChange={(e) => setTempPassword(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-2">
+            {!editing && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Email</label>
+                  <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Temporary Password</label>
+                  <Input
+                    required
+                    minLength={8}
+                    value={tempPassword}
+                    onChange={(e) => setTempPassword(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
             <div>
               <label className="mb-1 block text-xs font-semibold">Company</label>
               <Select value={companyId} onChange={(e) => setCompanyId(e.target.value)} required>
@@ -940,9 +937,6 @@ export function AdminEmployeesClient({
               <label className="mb-1 block text-xs font-semibold">Joining Date</label>
               <Input type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} />
             </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold">Department</label>
               <Input required value={department} onChange={(e) => setDepartment(e.target.value)} />
@@ -951,9 +945,6 @@ export function AdminEmployeesClient({
               <label className="mb-1 block text-xs font-semibold">Designation</label>
               <Input required value={designation} onChange={(e) => setDesignation(e.target.value)} />
             </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold">Assigned Office</label>
               <Select value={officeId} onChange={(e) => setOfficeId(e.target.value)}>
@@ -976,9 +967,6 @@ export function AdminEmployeesClient({
                 ))}
               </Select>
             </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold">Phone</label>
               <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92-300-..." />
@@ -997,9 +985,6 @@ export function AdminEmployeesClient({
                 />
               </div>
             )}
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold">
                 Break Option (Timetable)
@@ -1062,6 +1047,7 @@ export function AdminEmployeesClient({
         open={Boolean(resetTarget)}
         onClose={() => setResetTarget(null)}
         title={`Reset Password for ${resetTarget?.full_name}`}
+        size="sm"
       >
         <form onSubmit={handleResetPassword} className="space-y-3">
           <div>
@@ -1084,228 +1070,235 @@ export function AdminEmployeesClient({
         open={Boolean(historyTarget)}
         onClose={() => setHistoryTarget(null)}
         title={`${historyTarget?.full_name || "Employee"} — Monthly Graph & Details`}
+        size="xl"
       >
         {historyTarget && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-slate-200/70 bg-white/50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/50">
-              <div>
-                <p className="text-[10px] uppercase text-slate-500">Email</p>
-                <p className="truncate font-semibold">{historyTarget.email}</p>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Left Column: Profile, Payroll, Benefits & Super Admin Quick Mark */}
+            <div className="space-y-3 lg:col-span-5">
+              <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-slate-200/70 bg-white/50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+                <div>
+                  <p className="text-[10px] uppercase text-slate-500">Email</p>
+                  <p className="truncate font-semibold">{historyTarget.email}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-slate-500">Code / Phone</p>
+                  <p className="font-semibold">
+                    {historyTarget.employee_code || "—"} · {getDetails(historyTarget)?.phone || "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-slate-500">Department</p>
+                  <p className="font-semibold">
+                    {getDetails(historyTarget)?.department || "General"} (
+                    {getDetails(historyTarget)?.designation || "Staff"})
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase text-slate-500">Joining &amp; Timetable</p>
+                  <p className="font-semibold">
+                    {getDetails(historyTarget)?.joining_date || "—"} ·{" "}
+                    {(getDetails(historyTarget)?.break_minutes || 0) > 0
+                      ? `${Math.round(((getDetails(historyTarget)?.break_minutes || 0) / 60) * 10) / 10}h break`
+                      : "No break"}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-[10px] uppercase text-slate-500">Code / Phone</p>
-                <p className="font-semibold">
-                  {historyTarget.employee_code || "—"} · {getDetails(historyTarget)?.phone || "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase text-slate-500">Department</p>
-                <p className="font-semibold">
-                  {getDetails(historyTarget)?.department || "General"} (
-                  {getDetails(historyTarget)?.designation || "Staff"})
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase text-slate-500">Joining &amp; Timetable</p>
-                <p className="font-semibold">
-                  {getDetails(historyTarget)?.joining_date || "—"} ·{" "}
-                  {(getDetails(historyTarget)?.break_minutes || 0) > 0
-                    ? `${Math.round(((getDetails(historyTarget)?.break_minutes || 0) / 60) * 10) / 10}h break`
-                    : "No break"}
-                </p>
-              </div>
-            </div>
 
-            {/* Working-Hours Salary Breakdown (Admin + permitted Manager only) */}
-            {historySalary && (
-              <div className="space-y-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
-                    <Banknote className="h-4 w-4" />
-                    Daily-Basis Payroll ({payrollMonth})
-                  </span>
-                  <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
-                    {formatCurrency(historySalary.calculatedSalary, historySalary.currency)}
-                  </span>
+              {/* Working-Hours Salary Breakdown (Admin + permitted Manager only) */}
+              {historySalary && (
+                <div className="space-y-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                      <Banknote className="h-4 w-4" />
+                      Daily-Basis Payroll ({payrollMonth})
+                    </span>
+                    <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+                      {formatCurrency(historySalary.calculatedSalary, historySalary.currency)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                    <div>
+                      Base: <b>{formatCurrency(historySalary.monthlySalary, historySalary.currency)}</b>
+                    </div>
+                    <div>
+                      Daily Rate: <b>{formatCurrency(historySalary.dailyRate, historySalary.currency)}/day</b>
+                    </div>
+                    <div>
+                      Hourly Rate: <b>{formatCurrency(historySalary.hourlyRate, historySalary.currency)}/hr</b>
+                    </div>
+                    <div>
+                      Worked:{" "}
+                      <b>
+                        {historySalary.workedHours}h / {historySalary.expectedMonthlyHours}h
+                      </b>
+                    </div>
+                    <div className="text-rose-600 dark:text-rose-400">
+                      Late Ded. ({historySalary.lateHours}h):{" "}
+                      <b>-{formatCurrency(historySalary.lateDeduction, historySalary.currency)}</b>
+                    </div>
+                    <div className="text-rose-600 dark:text-rose-400">
+                      Unpaid Leave ({historySalary.unpaidLeaveHours}h):{" "}
+                      <b>-{formatCurrency(historySalary.unpaidLeaveDeduction, historySalary.currency)}</b>
+                    </div>
+                  </div>
+                  {historySalary.dailyBreakdown.length > 0 && (
+                    <div className="max-h-32 space-y-1 overflow-y-auto border-t border-emerald-500/20 pt-2">
+                      {historySalary.dailyBreakdown.map((day) => (
+                        <div
+                          key={day.workDate}
+                          className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                        >
+                          <span className="font-mono text-slate-500">{day.workDate}</span>
+                          <span>
+                            {day.workedHours}h worked
+                            {day.breakHours > 0 ? ` · ${day.breakHours}h break` : ""}
+                            {day.lateHours > 0 ? ` · ${day.lateHours}h late` : ""}
+                            {day.paidLeaveHours > 0 ? ` · +${day.paidLeaveHours}h paid lv` : ""}
+                            {day.unpaidLeaveHours > 0 ? ` · -${day.unpaidLeaveHours}h unpaid lv` : ""}
+                          </span>
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                            {formatCurrency(day.dailyEarned, historySalary.currency)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-300 sm:grid-cols-3">
-                  <div>
-                    Base: <b>{formatCurrency(historySalary.monthlySalary, historySalary.currency)}</b>
-                  </div>
-                  <div>
-                    Daily Rate: <b>{formatCurrency(historySalary.dailyRate, historySalary.currency)}/day</b>
-                  </div>
-                  <div>
-                    Hourly Rate: <b>{formatCurrency(historySalary.hourlyRate, historySalary.currency)}/hr</b>
-                  </div>
-                  <div>
-                    Worked:{" "}
-                    <b>
-                      {historySalary.workedHours}h / {historySalary.expectedMonthlyHours}h
-                    </b>
-                  </div>
-                  <div className="text-rose-600 dark:text-rose-400">
-                    Late Ded. ({historySalary.lateHours}h):{" "}
-                    <b>-{formatCurrency(historySalary.lateDeduction, historySalary.currency)}</b>
-                  </div>
-                  <div className="text-rose-600 dark:text-rose-400">
-                    Unpaid Leave ({historySalary.unpaidLeaveHours}h):{" "}
-                    <b>-{formatCurrency(historySalary.unpaidLeaveDeduction, historySalary.currency)}</b>
-                  </div>
+              )}
+
+              {/* Assigned Benefits & Probation Status */}
+              <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 font-bold text-indigo-600 dark:text-indigo-300">
+                    <Gift className="h-4 w-4 shrink-0" />
+                    Benefits Package (
+                    {isEmployeeInProbation(
+                      getDetails(historyTarget)?.joining_date,
+                      getDetails(historyTarget)?.probation_months ?? 3
+                    ).inProbation
+                      ? `Probation ${getDetails(historyTarget)?.probation_months ?? 3} mo`
+                      : "Completed"}
+                    )
+                  </span>
+                  {canViewAndResetPasswords && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const detH = getDetails(historyTarget);
+                        setBenefitAfterMonths(String(detH?.probation_months ?? 3));
+                        setBenefitsTarget(historyTarget);
+                      }}
+                    >
+                      Manage
+                    </Button>
+                  )}
                 </div>
-                {historySalary.dailyBreakdown.length > 0 && (
-                  <div className="max-h-36 space-y-1 overflow-y-auto border-t border-emerald-500/20 pt-2">
-                    {historySalary.dailyBreakdown.map((day) => (
-                      <div
-                        key={day.workDate}
-                        className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                      >
-                        <span className="font-mono text-slate-500">{day.workDate}</span>
-                        <span>
-                          {day.workedHours}h worked
-                          {day.breakHours > 0 ? ` · ${day.breakHours}h break` : ""}
-                          {day.lateHours > 0 ? ` · ${day.lateHours}h late` : ""}
-                          {day.paidLeaveHours > 0 ? ` · +${day.paidLeaveHours}h paid lv` : ""}
-                          {day.unpaidLeaveHours > 0 ? ` · -${day.unpaidLeaveHours}h unpaid lv` : ""}
-                        </span>
-                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                          {formatCurrency(day.dailyEarned, historySalary.currency)}
-                        </span>
+                {targetBenefitsList.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">No benefits added yet.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {targetBenefitsList.map((b) => (
+                      <div key={b.id} className="flex items-center justify-between gap-2 text-[11px]">
+                        <div>
+                          <span className="font-semibold">{b.name}</span>{" "}
+                          <span className="text-slate-500">
+                            ({b.amount} {b.unit})
+                          </span>
+                        </div>
+                        <Badge tone={b.isAllocated ? "success" : "warning"}>{b.statusLabel}</Badge>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            )}
 
-            {/* Assigned Benefits & Probation Status */}
-            <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="flex items-center gap-1.5 font-bold text-indigo-600 dark:text-indigo-300">
-                  <Gift className="h-4 w-4" />
-                  Benefits Package &amp; Probation (
-                  {isEmployeeInProbation(
-                    getDetails(historyTarget)?.joining_date,
-                    getDetails(historyTarget)?.probation_months ?? 3
-                  ).inProbation
-                    ? `In Probation (${getDetails(historyTarget)?.probation_months ?? 3} mo)`
-                    : "Probation Completed"}
-                  )
-                </span>
-                {canViewAndResetPasswords && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      const detH = getDetails(historyTarget);
-                      setBenefitAfterMonths(String(detH?.probation_months ?? 3));
-                      setBenefitsTarget(historyTarget);
-                    }}
-                  >
-                    Manage
-                  </Button>
-                )}
+              {userRole === "super_admin" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/55 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/55">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    Super Admin Override (Today):
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => handleQuickMarkAttendance(historyTarget, "present")}
+                    >
+                      Mark Present
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => handleQuickMarkAttendance(historyTarget, "absent")}
+                    >
+                      Mark Absent
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Stats, 30-Day Graph & Recent Attendance */}
+            <div className="space-y-3 lg:col-span-7">
+              <div className="grid grid-cols-4 gap-2 text-center text-xs">
+                <div className="rounded-xl bg-emerald-500/10 p-2">
+                  <p className="text-[10px] text-slate-500">Present</p>
+                  <p className="text-base font-extrabold text-emerald-500">{historyStats.present}</p>
+                </div>
+                <div className="rounded-xl bg-amber-500/10 p-2">
+                  <p className="text-[10px] text-slate-500">Late</p>
+                  <p className="text-base font-extrabold text-amber-500">{historyStats.late}</p>
+                </div>
+                <div className="rounded-xl bg-rose-500/10 p-2">
+                  <p className="text-[10px] text-slate-500">Absent</p>
+                  <p className="text-base font-extrabold text-rose-500">{historyStats.absent}</p>
+                </div>
+                <div className="rounded-xl bg-indigo-500/10 p-2">
+                  <p className="text-[10px] text-slate-500">Worked</p>
+                  <p className="text-sm font-extrabold text-indigo-500">
+                    {formatMinutesAsHours(historyStats.totalMinutes)}
+                  </p>
+                </div>
               </div>
-              {targetBenefitsList.length === 0 ? (
-                <p className="text-[11px] text-slate-500">No benefits added yet.</p>
+
+              <div>
+                <p className="mb-2 text-xs font-bold">30-Day Daily Hours Worked Graph</p>
+                <EmployeeMonthlyChart data={historyStats.chartData} />
+              </div>
+
+              {historyRecords.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-500">
+                  No recent attendance records found.
+                </p>
               ) : (
-                <div className="space-y-1.5">
-                  {targetBenefitsList.map((b) => (
-                    <div key={b.id} className="flex items-center justify-between gap-2 text-[11px]">
+                <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+                  {historyRecords.slice(0, 15).map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex items-center justify-between rounded-xl border border-slate-200/70 p-2.5 text-xs dark:border-slate-800"
+                    >
                       <div>
-                        <span className="font-semibold">{b.name}</span>{" "}
-                        <span className="text-slate-500">
-                          ({b.amount} {b.unit})
-                        </span>
+                        <p className="font-semibold">{formatDateInZone(r.work_date)}</p>
+                        <p className="text-[11px] text-slate-500">
+                          In: {formatTimeInZone(r.check_in_at)} · Out:{" "}
+                          {formatTimeInZone(r.check_out_at)}{" "}
+                          {r.auto_checked_out ? "(Auto) " : ""}·{" "}
+                          {formatMinutesAsHours(
+                            getEffectiveWorkedMinutes(
+                              r,
+                              refNowMs,
+                              getDetails(historyTarget)?.break_minutes || 0
+                            )
+                          )}
+                          {r.check_in_at && !r.check_out_at ? " (Live)" : ""}
+                        </p>
                       </div>
-                      <Badge tone={b.isAllocated ? "success" : "warning"}>{b.statusLabel}</Badge>
+                      <StatusBadge status={r.status} />
                     </div>
                   ))}
                 </div>
               )}
             </div>
-
-            {userRole === "super_admin" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/55 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/55">
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  Super Admin Override (Today):
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => handleQuickMarkAttendance(historyTarget, "present")}
-                  >
-                    Mark Present
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={() => handleQuickMarkAttendance(historyTarget, "absent")}
-                  >
-                    Mark Absent
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-4 gap-2 text-center text-xs">
-              <div className="rounded-xl bg-emerald-500/10 p-2">
-                <p className="text-[10px] text-slate-500">Present</p>
-                <p className="text-base font-extrabold text-emerald-500">{historyStats.present}</p>
-              </div>
-              <div className="rounded-xl bg-amber-500/10 p-2">
-                <p className="text-[10px] text-slate-500">Late</p>
-                <p className="text-base font-extrabold text-amber-500">{historyStats.late}</p>
-              </div>
-              <div className="rounded-xl bg-rose-500/10 p-2">
-                <p className="text-[10px] text-slate-500">Absent</p>
-                <p className="text-base font-extrabold text-rose-500">{historyStats.absent}</p>
-              </div>
-              <div className="rounded-xl bg-indigo-500/10 p-2">
-                <p className="text-[10px] text-slate-500">Worked</p>
-                <p className="text-sm font-extrabold text-indigo-500">
-                  {formatMinutesAsHours(historyStats.totalMinutes)}
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-2 text-xs font-bold">30-Day Daily Hours Worked Graph</p>
-              <EmployeeMonthlyChart data={historyStats.chartData} />
-            </div>
-
-            {historyRecords.length === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-500">
-                No recent attendance records found.
-              </p>
-            ) : (
-              <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                {historyRecords.slice(0, 15).map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between rounded-xl border border-slate-200/70 p-2.5 text-xs dark:border-slate-800"
-                  >
-                    <div>
-                      <p className="font-semibold">{formatDateInZone(r.work_date)}</p>
-                      <p className="text-[11px] text-slate-500">
-                        In: {formatTimeInZone(r.check_in_at)} · Out:{" "}
-                        {formatTimeInZone(r.check_out_at)}{" "}
-                        {r.auto_checked_out ? "(Auto) " : ""}·{" "}
-                        {formatMinutesAsHours(
-                          getEffectiveWorkedMinutes(
-                            r,
-                            refNowMs,
-                            getDetails(historyTarget)?.break_minutes || 0
-                          )
-                        )}
-                        {r.check_in_at && !r.check_out_at ? " (Live)" : ""}
-                      </p>
-                    </div>
-                    <StatusBadge status={r.status} />
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
       </Modal>
@@ -1316,10 +1309,14 @@ export function AdminEmployeesClient({
         onClose={() => setBenefitsTarget(null)}
         title={`Benefits & Probation — ${benefitsTarget?.full_name || ""}`}
         description="Assigned benefits show in the employee portal immediately from Day 1 and unlock automatically once probation/allocation months complete."
+        size="xl"
       >
         {benefitsTarget && (
-          <div className="space-y-4">
-            <form onSubmit={handleAddBenefit} className="space-y-3 rounded-2xl border border-slate-200/70 p-3 dark:border-slate-800">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <form
+              onSubmit={handleAddBenefit}
+              className="space-y-3 rounded-2xl border border-slate-200/70 p-3.5 lg:col-span-6 dark:border-slate-800"
+            >
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold">Benefit Name</label>
@@ -1365,9 +1362,9 @@ export function AdminEmployeesClient({
                     onChange={(e) => setBenefitUnit(e.target.value)}
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div>
                   <label className="mb-1 block text-xs font-semibold">
-                    Auto-Allocate Timing (From Joining Date)
+                    Auto-Allocate Timing
                   </label>
                   <Select
                     value={benefitAfterMonths}
@@ -1376,12 +1373,12 @@ export function AdminEmployeesClient({
                     <option value="0">Immediately (Day 1)</option>
                     <option value="1">After 1 Month</option>
                     <option value="2">After 2 Months</option>
-                    <option value="3">After 3 Months (Probation Completion)</option>
+                    <option value="3">After 3 Months (Probation)</option>
                     <option value="6">After 6 Months</option>
                     <option value="12">After 12 Months</option>
                   </Select>
                 </div>
-                <div className="sm:col-span-2">
+                <div>
                   <label className="mb-1 block text-xs font-semibold">Notes (optional)</label>
                   <Input
                     placeholder="Coverage details or policy notes..."
@@ -1395,9 +1392,9 @@ export function AdminEmployeesClient({
               </Button>
             </form>
 
-            <div className="max-h-60 space-y-2 overflow-y-auto">
+            <div className="max-h-72 space-y-2 overflow-y-auto lg:col-span-6">
               {targetBenefitsList.length === 0 ? (
-                <p className="py-4 text-center text-xs text-slate-500">
+                <p className="py-8 text-center text-xs text-slate-500">
                   No benefits assigned to this employee yet.
                 </p>
               ) : (

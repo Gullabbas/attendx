@@ -401,24 +401,25 @@ export function AdminAttendanceClient({
         onClose={() => setCorrecting(null)}
         title="Manual Attendance Correction"
         description="Every manual adjustment requires a reason and is permanently recorded in the audit log."
+        size="md"
       >
-        <form onSubmit={handleCorrectSubmit} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Status</label>
-            <Select
-              value={corrStatus}
-              onChange={(e) => setCorrStatus(e.target.value as AttendanceStatus)}
-            >
-              <option value="present">Present</option>
-              <option value="late">Late</option>
-              <option value="half_day">Half Day</option>
-              <option value="absent">Absent</option>
-              <option value="on_leave">On Leave</option>
-              <option value="holiday">Holiday</option>
-              <option value="weekly_off">Weekly Off</option>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={handleCorrectSubmit} className="space-y-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Status</label>
+              <Select
+                value={corrStatus}
+                onChange={(e) => setCorrStatus(e.target.value as AttendanceStatus)}
+              >
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="half_day">Half Day</option>
+                <option value="absent">Absent</option>
+                <option value="on_leave">On Leave</option>
+                <option value="holiday">Holiday</option>
+                <option value="weekly_off">Weekly Off</option>
+              </Select>
+            </div>
             <div>
               <label className="mb-1 block text-xs font-semibold">Late Minutes</label>
               <Input
@@ -443,7 +444,7 @@ export function AdminAttendanceClient({
             <Textarea
               required
               minLength={5}
-              rows={3}
+              rows={2}
               placeholder="Explain why this attendance record is being adjusted..."
               value={corrReason}
               onChange={(e) => setCorrReason(e.target.value)}
@@ -461,211 +462,220 @@ export function AdminAttendanceClient({
         onClose={() => setMarkOpen(false)}
         title="Mark Employee Present / Absent"
         description="Super Admin override to mark one or multiple employees across a single date or full date range with audit logging."
+        size="xl"
       >
-        <form onSubmit={handleManualDayMark} className="space-y-3">
-          <div>
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-semibold">
-                Employees ({selectedUserIds.length} / {employees.length} selected)
-              </label>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedUserIds(employees.map((e) => e.id))}
-                  className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-300"
-                >
-                  Select All ({employees.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedUserIds([])}
-                  className="rounded-lg border border-slate-300/60 bg-white/60 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-white/90 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
-                >
-                  Clear
-                </button>
+        <form onSubmit={handleManualDayMark} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Left Column: Multi-Employee Selection */}
+            <div className="flex flex-col lg:col-span-5">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold">
+                  Employees ({selectedUserIds.length} / {employees.length} selected)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserIds(employees.map((e) => e.id))}
+                    className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-300"
+                  >
+                    Select All ({employees.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserIds([])}
+                    className="rounded-lg border border-slate-300/60 bg-white/60 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-white/90 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              {employees.length > 5 && (
+                <Input
+                  placeholder="Filter employees by name or email..."
+                  value={empFilter}
+                  onChange={(e) => setEmpFilter(e.target.value)}
+                  className="mb-2 h-8 text-xs"
+                />
+              )}
+              <div className="max-h-48 flex-1 space-y-1 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/70 p-2 lg:max-h-72 dark:border-slate-700/70 dark:bg-slate-900/60">
+                {visibleModalEmployees.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-slate-500">No matching employees.</p>
+                ) : (
+                  visibleModalEmployees.map((emp) => {
+                    const checked = selectedUserIds.includes(emp.id);
+                    return (
+                      <label
+                        key={emp.id}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition ${
+                          checked
+                            ? "bg-indigo-500/12 text-slate-900 dark:bg-indigo-500/20 dark:text-white"
+                            : "hover:bg-slate-200/40 dark:hover:bg-slate-800/50"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSelectedEmployee(emp.id)}
+                          className="h-3.5 w-3.5 accent-indigo-600"
+                        />
+                        <span className="truncate font-semibold">{emp.full_name}</span>
+                        <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          ({emp.email})
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
               </div>
             </div>
-            {employees.length > 5 && (
-              <Input
-                placeholder="Filter employees by name or email..."
-                value={empFilter}
-                onChange={(e) => setEmpFilter(e.target.value)}
-                className="mb-2 h-8 text-xs"
-              />
-            )}
-            <div className="max-h-36 space-y-1 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/70 p-2 dark:border-slate-700/70 dark:bg-slate-900/60">
-              {visibleModalEmployees.length === 0 ? (
-                <p className="py-2 text-center text-xs text-slate-500">No matching employees.</p>
+
+            {/* Right Column: Date Range, Status, Duty Hours & Reason */}
+            <div className="space-y-3 lg:col-span-7">
+              <div>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold">Date Range</label>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { label: "Today", start: defaultToday, end: defaultToday },
+                      { label: "Last 7 Days", start: shiftIsoDate(defaultToday, -6), end: defaultToday },
+                      { label: "Last 15 Days", start: shiftIsoDate(defaultToday, -14), end: defaultToday },
+                      { label: "This Month", start: `${defaultToday.slice(0, 7)}-01`, end: defaultToday },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setMarkStartDate(preset.start);
+                          setMarkEndDate(preset.end);
+                        }}
+                        className="rounded-lg border border-slate-200/80 bg-white/75 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500">From Date</label>
+                    <Input
+                      type="date"
+                      required
+                      value={markStartDate}
+                      onChange={(e) => {
+                        const nextStart = e.target.value;
+                        setMarkStartDate(nextStart);
+                        if (markEndDate && nextStart > markEndDate) {
+                          setMarkEndDate(nextStart);
+                        }
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500">To Date</label>
+                    <Input
+                      type="date"
+                      required
+                      min={markStartDate || undefined}
+                      value={markEndDate}
+                      onChange={(e) => setMarkEndDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Day Status</label>
+                  <Select
+                    value={markStatus}
+                    onChange={(e) => {
+                      const next = e.target.value as "present" | "absent";
+                      setMarkStatus(next);
+                      setMarkHours(next === "present" ? "8" : "0");
+                      setMarkReason(
+                        next === "present"
+                          ? "Marked Present manually by Super Admin"
+                          : "Marked Absent manually by Super Admin"
+                      );
+                    }}
+                  >
+                    <option value="present">Present</option>
+                    <option value="absent">Absent</option>
+                  </Select>
+                </div>
+                {markStatus === "present" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">Worked Duty Hours / Day</label>
+                    <Input
+                      type="number"
+                      min={0.5}
+                      max={24}
+                      step="0.5"
+                      value={markHours}
+                      onChange={(e) => setMarkHours(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={skipOffDays}
+                  onChange={(e) => setSkipOffDays(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-indigo-600"
+                />
+                Skip weekly off days &amp; company holidays within selected range
+              </label>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Reason (Audit Trail)</label>
+                <Textarea
+                  required
+                  minLength={5}
+                  rows={2}
+                  value={markReason}
+                  onChange={(e) => setMarkReason(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-slate-200/60 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/60">
+            <div className="flex-1 rounded-xl border border-indigo-500/20 bg-indigo-500/8 px-3 py-2 text-[11px] font-medium text-slate-700 dark:text-slate-200">
+              {markDayCount > 62 ? (
+                <span className="text-rose-600 dark:text-rose-400">
+                  Date range cannot exceed 62 days ({markDayCount} days selected).
+                </span>
+              ) : selectedUserIds.length === 0 || markDayCount === 0 ? (
+                <span>Select at least 1 employee and a valid date range.</span>
               ) : (
-                visibleModalEmployees.map((emp) => {
-                  const checked = selectedUserIds.includes(emp.id);
-                  return (
-                    <label
-                      key={emp.id}
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs transition ${
-                        checked
-                          ? "bg-indigo-500/12 text-slate-900 dark:bg-indigo-500/20 dark:text-white"
-                          : "hover:bg-slate-200/40 dark:hover:bg-slate-800/50"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleSelectedEmployee(emp.id)}
-                        className="h-3.5 w-3.5 accent-indigo-600"
-                      />
-                      <span className="truncate font-semibold">{emp.full_name}</span>
-                      <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        ({emp.email})
-                      </span>
-                    </label>
-                  );
-                })
+                <span>
+                  Will mark <strong>{selectedUserIds.length}</strong> employee(s) ×{" "}
+                  <strong>{markDayCount}</strong> day(s) = up to{" "}
+                  <strong>{selectedUserIds.length * markDayCount}</strong> record(s) as{" "}
+                  <strong>{markStatus === "present" ? "Present" : "Absent"}</strong>
+                  {skipOffDays ? " (skipping off days & holidays)" : ""}.
+                </span>
               )}
             </div>
+
+            <Button
+              type="submit"
+              disabled={marking || selectedUserIds.length === 0 || markDayCount === 0 || markDayCount > 62}
+              className="w-full shrink-0 sm:w-auto"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {marking
+                ? "Saving Bulk Attendance..."
+                : selectedUserIds.length === 1 && markDayCount === 1
+                  ? `Mark Employee ${markStatus === "present" ? "Present" : "Absent"}`
+                  : `Mark ${selectedUserIds.length} Employee${selectedUserIds.length === 1 ? "" : "s"} ${
+                      markStatus === "present" ? "Present" : "Absent"
+                    } (${markDayCount} Day${markDayCount === 1 ? "" : "s"})`}
+            </Button>
           </div>
-
-          <div>
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-semibold">Date Range</label>
-              <div className="flex flex-wrap gap-1">
-                {[
-                  { label: "Today", start: defaultToday, end: defaultToday },
-                  { label: "Last 7 Days", start: shiftIsoDate(defaultToday, -6), end: defaultToday },
-                  { label: "Last 15 Days", start: shiftIsoDate(defaultToday, -14), end: defaultToday },
-                  { label: "This Month", start: `${defaultToday.slice(0, 7)}-01`, end: defaultToday },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setMarkStartDate(preset.start);
-                      setMarkEndDate(preset.end);
-                    }}
-                    className="rounded-lg border border-slate-200/80 bg-white/75 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">From Date</label>
-                <Input
-                  type="date"
-                  required
-                  value={markStartDate}
-                  onChange={(e) => {
-                    const nextStart = e.target.value;
-                    setMarkStartDate(nextStart);
-                    if (markEndDate && nextStart > markEndDate) {
-                      setMarkEndDate(nextStart);
-                    }
-                  }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">To Date</label>
-                <Input
-                  type="date"
-                  required
-                  min={markStartDate || undefined}
-                  value={markEndDate}
-                  onChange={(e) => setMarkEndDate(e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold">Day Status</label>
-              <Select
-                value={markStatus}
-                onChange={(e) => {
-                  const next = e.target.value as "present" | "absent";
-                  setMarkStatus(next);
-                  setMarkHours(next === "present" ? "8" : "0");
-                  setMarkReason(
-                    next === "present"
-                      ? "Marked Present manually by Super Admin"
-                      : "Marked Absent manually by Super Admin"
-                  );
-                }}
-              >
-                <option value="present">Present</option>
-                <option value="absent">Absent</option>
-              </Select>
-            </div>
-            {markStatus === "present" && (
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Worked Duty Hours / Day</label>
-                <Input
-                  type="number"
-                  min={0.5}
-                  max={24}
-                  step="0.5"
-                  value={markHours}
-                  onChange={(e) => setMarkHours(e.target.value)}
-                />
-              </div>
-            )}
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <input
-              type="checkbox"
-              checked={skipOffDays}
-              onChange={(e) => setSkipOffDays(e.target.checked)}
-              className="h-3.5 w-3.5 accent-indigo-600"
-            />
-            Skip weekly off days &amp; company holidays within selected range
-          </label>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Reason (Audit Trail)</label>
-            <Textarea
-              required
-              minLength={5}
-              rows={2}
-              value={markReason}
-              onChange={(e) => setMarkReason(e.target.value)}
-            />
-          </div>
-
-          <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/8 px-3 py-2 text-[11px] font-medium text-slate-700 dark:text-slate-200">
-            {markDayCount > 62 ? (
-              <span className="text-rose-600 dark:text-rose-400">
-                Date range cannot exceed 62 days ({markDayCount} days selected).
-              </span>
-            ) : selectedUserIds.length === 0 || markDayCount === 0 ? (
-              <span>Select at least 1 employee and a valid date range.</span>
-            ) : (
-              <span>
-                Will mark <strong>{selectedUserIds.length}</strong> employee(s) ×{" "}
-                <strong>{markDayCount}</strong> day(s) = up to{" "}
-                <strong>{selectedUserIds.length * markDayCount}</strong> record(s) as{" "}
-                <strong>{markStatus === "present" ? "Present" : "Absent"}</strong>
-                {skipOffDays ? " (skipping off days & holidays)" : ""}.
-              </span>
-            )}
-          </div>
-
-          <Button
-            type="submit"
-            disabled={marking || selectedUserIds.length === 0 || markDayCount === 0 || markDayCount > 62}
-            className="w-full"
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            {marking
-              ? "Saving Bulk Attendance..."
-              : selectedUserIds.length === 1 && markDayCount === 1
-                ? `Mark Employee ${markStatus === "present" ? "Present" : "Absent"}`
-                : `Mark ${selectedUserIds.length} Employee${selectedUserIds.length === 1 ? "" : "s"} ${
-                    markStatus === "present" ? "Present" : "Absent"
-                  } (${markDayCount} Day${markDayCount === 1 ? "" : "s"})`}
-          </Button>
         </form>
       </Modal>
     </div>

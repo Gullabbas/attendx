@@ -775,40 +775,46 @@ export function AdminCompaniesClient({
         open={companyModalOpen}
         onClose={() => setCompanyModalOpen(false)}
         title={editingCompany ? "Edit Company" : "Create Company"}
+        size="lg"
       >
         <form onSubmit={handleSaveCompany} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Company Name</label>
-            <Input required value={compName} onChange={(e) => setCompName(e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Address</label>
-            <Input value={compAddress} onChange={(e) => setCompAddress(e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Timezone</label>
-            <Select value={compTimezone} onChange={(e) => setCompTimezone(e.target.value)}>
-              <option value="Asia/Karachi">Asia/Karachi (PKT UTC+5)</option>
-              <option value="Asia/Dubai">Asia/Dubai (GST UTC+4)</option>
-              <option value="Asia/Riyadh">Asia/Riyadh (AST UTC+3)</option>
-              <option value="Europe/London">Europe/London</option>
-              <option value="America/New_York">America/New_York</option>
-              <option value="UTC">UTC</option>
-            </Select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Logo URL or Upload Image</label>
-            <Input
-              placeholder="https://... or choose file below"
-              value={compLogo}
-              onChange={(e) => setCompLogo(e.target.value)}
-            />
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => handleLogoFile(e.target.files?.[0])}
-              className="mt-2 block text-xs text-slate-500"
-            />
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Company Name</label>
+              <Input required value={compName} onChange={(e) => setCompName(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Timezone</label>
+              <Select value={compTimezone} onChange={(e) => setCompTimezone(e.target.value)}>
+                <option value="Asia/Karachi">Asia/Karachi (PKT UTC+5)</option>
+                <option value="Asia/Dubai">Asia/Dubai (GST UTC+4)</option>
+                <option value="Asia/Riyadh">Asia/Riyadh (AST UTC+3)</option>
+                <option value="Europe/London">Europe/London</option>
+                <option value="America/New_York">America/New_York</option>
+                <option value="UTC">UTC</option>
+              </Select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold">Address</label>
+              <Input value={compAddress} onChange={(e) => setCompAddress(e.target.value)} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold">Logo URL or Upload Image</label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Input
+                  placeholder="https://... or choose file"
+                  value={compLogo}
+                  onChange={(e) => setCompLogo(e.target.value)}
+                  className="flex-1"
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleLogoFile(e.target.files?.[0])}
+                  className="block shrink-0 text-xs text-slate-500"
+                />
+              </div>
+            </div>
           </div>
           <Button type="submit" disabled={savingComp} className="w-full">
             {savingComp ? "Saving..." : "Save Company"}
@@ -821,76 +827,90 @@ export function AdminCompaniesClient({
         open={officeModalOpen}
         onClose={() => setOfficeModalOpen(false)}
         title={editingOfficeId ? "Edit Office Geofence" : "Add Office Geofence"}
-        description="Click anywhere on the OpenStreetMap below or use your live GPS to set the office center."
+        description="Click anywhere on the OpenStreetMap or use your live GPS to set the office center."
+        size="xl"
       >
-        <form onSubmit={handleSaveOffice} className="space-y-3.5">
-          <div className="flex justify-end">
-            <Button type="button" variant="secondary" size="sm" onClick={useCurrentLocation}>
-              <LocateFixed className="h-3.5 w-3.5" />
-              Use my current location
-            </Button>
-          </div>
-          <DynamicOfficePicker
-            lat={offLat}
-            lng={offLng}
-            radiusM={offRadius}
-            onChange={(lat, lng) => {
-              setOffLat(lat);
-              setOffLng(lng);
-            }}
-          />
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold">Latitude</label>
-              <Input
-                type="number"
-                step="0.000001"
-                required
-                value={offLat}
-                onChange={(e) => setOffLat(Number(e.target.value))}
+        <form onSubmit={handleSaveOffice} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="space-y-2 lg:col-span-7">
+              <DynamicOfficePicker
+                lat={offLat}
+                lng={offLng}
+                radiusM={offRadius}
+                onChange={(lat, lng) => {
+                  setOffLat(lat);
+                  setOffLng(lng);
+                }}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold">Longitude</label>
-              <Input
-                type="number"
-                step="0.000001"
-                required
-                value={offLng}
-                onChange={(e) => setOffLng(Number(e.target.value))}
-              />
+            <div className="flex flex-col justify-between space-y-3 lg:col-span-5">
+              <div className="space-y-3">
+                <div className="flex justify-end">
+                  <Button type="button" variant="secondary" size="sm" onClick={useCurrentLocation}>
+                    <LocateFixed className="h-3.5 w-3.5" />
+                    Use my current location
+                  </Button>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Office Name</label>
+                  <Input
+                    required
+                    value={offName}
+                    onChange={(e) => setOffName(e.target.value)}
+                    placeholder="e.g. Kalma Chowk HQ"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Address</label>
+                  <Input value={offAddress} onChange={(e) => setOffAddress(e.target.value)} />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">Latitude</label>
+                    <Input
+                      type="number"
+                      step="0.000001"
+                      required
+                      value={offLat}
+                      onChange={(e) => setOffLat(Number(e.target.value))}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">Longitude</label>
+                    <Input
+                      type="number"
+                      step="0.000001"
+                      required
+                      value={offLng}
+                      onChange={(e) => setOffLng(Number(e.target.value))}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">Radius (m)</label>
+                    <Input
+                      type="number"
+                      min={10}
+                      max={5000}
+                      required
+                      value={offRadius}
+                      onChange={(e) => setOffRadius(Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-medium">
+                  <input
+                    type="checkbox"
+                    checked={offPrimary}
+                    onChange={(e) => setOffPrimary(e.target.checked)}
+                  />
+                  Primary office for this company
+                </label>
+              </div>
+              <Button type="submit" disabled={savingOffice} className="w-full">
+                {savingOffice ? "Saving..." : "Save Office Geofence"}
+              </Button>
             </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold">Radius (m)</label>
-              <Input
-                type="number"
-                min={10}
-                max={5000}
-                required
-                value={offRadius}
-                onChange={(e) => setOffRadius(Number(e.target.value))}
-              />
-            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Office Name</label>
-            <Input required value={offName} onChange={(e) => setOffName(e.target.value)} placeholder="e.g. Kalma Chowk HQ" />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Address</label>
-            <Input value={offAddress} onChange={(e) => setOffAddress(e.target.value)} />
-          </div>
-          <label className="flex items-center gap-2 text-xs font-medium">
-            <input
-              type="checkbox"
-              checked={offPrimary}
-              onChange={(e) => setOffPrimary(e.target.checked)}
-            />
-            Primary office for this company
-          </label>
-          <Button type="submit" disabled={savingOffice} className="w-full">
-            {savingOffice ? "Saving..." : "Save Office Geofence"}
-          </Button>
         </form>
       </Modal>
 
@@ -902,13 +922,29 @@ export function AdminCompaniesClient({
           setEditingShiftId(null);
         }}
         title={editingShiftId ? "Edit Shift" : "Create Shift"}
+        size="lg"
       >
         <form onSubmit={handleSaveShift} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Shift Name</label>
-            <Input required value={shiftName} onChange={(e) => setShiftName(e.target.value)} placeholder="e.g. Morning Shift" />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Shift Name</label>
+              <Input
+                required
+                value={shiftName}
+                onChange={(e) => setShiftName(e.target.value)}
+                placeholder="e.g. Morning Shift"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Grace Period Override (mins)</label>
+              <Input
+                type="number"
+                min={0}
+                max={180}
+                value={shiftGrace}
+                onChange={(e) => setShiftGrace(e.target.value)}
+              />
+            </div>
             <div>
               <label className="mb-1 block text-xs font-semibold">Start Time (12h)</label>
               <Time12hInput value={shiftStart} onChange={setShiftStart} />
@@ -917,10 +953,6 @@ export function AdminCompaniesClient({
               <label className="mb-1 block text-xs font-semibold">End Time (12h)</label>
               <Time12hInput value={shiftEnd} onChange={setShiftEnd} />
             </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Grace Period Override (mins)</label>
-            <Input type="number" min={0} max={180} value={shiftGrace} onChange={(e) => setShiftGrace(e.target.value)} />
           </div>
           <div className="flex flex-wrap gap-4 text-xs">
             <label className="flex items-center gap-2">
