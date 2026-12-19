@@ -71,9 +71,16 @@ export function AdminAttendanceClient({
   const [correcting, setCorrecting] = useState<AttendanceRecordRow | null>(null);
   const [corrStatus, setCorrStatus] = useState<AttendanceStatus>("present");
   const [corrLate, setCorrLate] = useState(0);
-  const [corrWorked, setCorrWorked] = useState(480);
+  const [corrWorkedHours, setCorrWorkedHours] = useState("8");
+  const [corrWorkedExtraMins, setCorrWorkedExtraMins] = useState("0");
   const [corrReason, setCorrReason] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const corrTotalWorkedMinutes = useMemo(() => {
+    const hrs = Math.max(0, Number(corrWorkedHours) || 0);
+    const mins = Math.max(0, Number(corrWorkedExtraMins) || 0);
+    return Math.min(1440, Math.round(hrs * 60 + mins));
+  }, [corrWorkedHours, corrWorkedExtraMins]);
 
   // Super Admin Manual / Bulk Present/Absent modal
   const defaultToday = todayDate || new Date().toISOString().slice(0, 10);
@@ -177,7 +184,9 @@ export function AdminAttendanceClient({
     setCorrecting(row);
     setCorrStatus(row.status);
     setCorrLate(row.late_minutes);
-    setCorrWorked(row.worked_minutes);
+    const baseMins = Math.max(0, row.worked_minutes || 0);
+    setCorrWorkedHours(String(Math.floor(baseMins / 60)));
+    setCorrWorkedExtraMins(String(baseMins % 60));
     setCorrReason("");
   };
 
@@ -193,7 +202,7 @@ export function AdminAttendanceClient({
           record_id: correcting.id,
           status: corrStatus,
           late_minutes: Number(corrLate),
-          worked_minutes: Number(corrWorked),
+          worked_minutes: corrTotalWorkedMinutes,
           correction_reason: corrReason,
         }),
       });
@@ -401,10 +410,10 @@ export function AdminAttendanceClient({
         onClose={() => setCorrecting(null)}
         title="Manual Attendance Correction"
         description="Every manual adjustment requires a reason and is permanently recorded in the audit log."
-        size="md"
+        size="lg"
       >
-        <form onSubmit={handleCorrectSubmit} className="space-y-3.5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <form onSubmit={handleCorrectSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <label className="mb-1 block text-xs font-semibold">Status</label>
               <Select
@@ -430,15 +439,54 @@ export function AdminAttendanceClient({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Worked Minutes</label>
+              <label className="mb-1 block text-xs font-semibold">Worked Hours</label>
               <Input
                 type="number"
                 min={0}
-                value={corrWorked}
-                onChange={(e) => setCorrWorked(Number(e.target.value))}
+                max={24}
+                step="any"
+                placeholder="e.g. 8"
+                value={corrWorkedHours}
+                onChange={(e) => setCorrWorkedHours(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Extra Mins (0–59)</label>
+              <Input
+                type="number"
+                min={0}
+                max={59}
+                value={corrWorkedExtraMins}
+                onChange={(e) => setCorrWorkedExtraMins(e.target.value)}
               />
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/20 bg-indigo-500/8 px-3 py-2 text-xs">
+            <span className="text-slate-700 dark:text-slate-200">
+              Total Worked Time:{" "}
+              <strong>{formatMinutesAsHours(corrTotalWorkedMinutes)}</strong>{" "}
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                ({corrTotalWorkedMinutes} mins)
+              </span>
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {[0, 4, 8, 9].map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => {
+                    setCorrWorkedHours(String(h));
+                    setCorrWorkedExtraMins("0");
+                  }}
+                  className="rounded-lg border border-slate-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
+                >
+                  {h}h
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold">Mandatory Correction Reason</label>
             <Textarea
