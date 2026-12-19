@@ -26,7 +26,7 @@ export default async function AdminAttendancePage({
     .from("attendance_records")
     .select("*, profile:profiles!user_id(full_name, email), company:companies(name, timezone), office:offices(name)")
     .order("work_date", { ascending: false })
-    .limit(200);
+    .limit(500);
 
   let attQuery = admin
     .from("attendance_attempts")

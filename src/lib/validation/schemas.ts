@@ -283,3 +283,22 @@ export const resolvePasswordResetRequestSchema = z.object({
   action: z.enum(["resolve", "dismiss"]),
   new_password: z.string().min(8, "Password must be at least 8 characters.").optional(),
 });
+
+export const bulkManualAttendanceSchema = z
+  .object({
+    user_ids: z.array(z.string().uuid()).min(1, "Select at least one employee.").max(500),
+    start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid start date."),
+    end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid end date."),
+    status: z.enum(["present", "absent"]),
+    worked_minutes: z.number().int().min(0).max(1440).optional(),
+    skip_off_days: z.boolean().optional().default(false),
+    correction_reason: z
+      .string()
+      .trim()
+      .min(5, "Correction reason is mandatory (min 5 characters).")
+      .max(500),
+  })
+  .refine((d) => d.start_date <= d.end_date, {
+    message: "End date must be on or after start date.",
+    path: ["end_date"],
+  });

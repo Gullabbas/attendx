@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  bulkManualAttendanceSchema,
   manualCorrectionSchema,
   markAttendanceSchema,
   changePasswordSchema,
@@ -458,5 +459,30 @@ describe("RLS SQL Migrations & Zod Validation", () => {
         dashboard_style: "crystal_gloss",
       }).success
     ).toBe(true);
+
+    expect(
+      bulkManualAttendanceSchema.safeParse({
+        user_ids: [
+          "11111111-1111-4111-8111-111111111111",
+          "22222222-2222-4222-8222-222222222222",
+        ],
+        start_date: "2026-12-01",
+        end_date: "2026-12-15",
+        status: "present",
+        worked_minutes: 480,
+        skip_off_days: true,
+        correction_reason: "Bulk attendance backfill for last 15 days",
+      }).success
+    ).toBe(true);
+
+    expect(
+      bulkManualAttendanceSchema.safeParse({
+        user_ids: ["11111111-1111-4111-8111-111111111111"],
+        start_date: "2026-12-15",
+        end_date: "2026-12-01",
+        status: "absent",
+        correction_reason: "Reversed date range check",
+      }).success
+    ).toBe(false);
   });
 });
